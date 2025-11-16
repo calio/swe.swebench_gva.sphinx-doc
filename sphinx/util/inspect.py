@@ -457,6 +457,10 @@ def object_description(object: Any) -> str:
         else:
             return "frozenset({%s})" % ", ".join(object_description(x)
                                                  for x in sorted_values)
+    if isenumattribute(object):
+        # For Enum members, use str() instead of repr() to get a cleaner representation
+        # e.g., "MyEnum.ValueA" instead of "<MyEnum.ValueA: 10>"
+        return str(object)
     try:
         s = repr(object)
     except Exception as exc:

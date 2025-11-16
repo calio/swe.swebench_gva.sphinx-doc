@@ -10,6 +10,7 @@
 
 import ast
 import datetime
+import enum
 import functools
 import sys
 import types
@@ -64,6 +65,20 @@ def test_signature():
 
     sig = inspect.stringify_signature(inspect.signature(func))
     assert sig == '(a, b, c=1, d=2, *e, **f)'
+
+
+def test_signature_with_enum_default():
+    # Test function with Enum default value
+    class MyEnum(enum.Enum):
+        ValueA = 10
+        ValueB = 20
+
+    def func_with_enum(e: MyEnum = MyEnum.ValueA) -> None:
+        pass
+
+    sig = inspect.stringify_signature(inspect.signature(func_with_enum))
+    # The Enum default should be rendered as "MyEnum.ValueA" not "<MyEnum.ValueA: 10>"
+    assert sig == '(e: MyEnum = MyEnum.ValueA) -> None'
 
 
 def test_signature_partial():
@@ -514,6 +529,28 @@ def test_dict_customtype():
     description = inspect.object_description(dictionary)
     # Type is unsortable, just check that it does not crash
     assert "<CustomType(2)>: 2" in description
+
+
+def test_enum_value():
+    class MyEnum(enum.Enum):
+        ValueA = 10
+        ValueB = 20
+
+    description = inspect.object_description(MyEnum.ValueA)
+    assert description == "MyEnum.ValueA"
+
+    description = inspect.object_description(MyEnum.ValueB)
+    assert description == "MyEnum.ValueB"
+
+
+def test_enum_value_with_string():
+    class Color(enum.Enum):
+        RED = "red"
+        GREEN = "green"
+        BLUE = "blue"
+
+    description = inspect.object_description(Color.RED)
+    assert description == "Color.RED"
 
 
 def test_getslots():
