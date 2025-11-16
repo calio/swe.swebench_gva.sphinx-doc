@@ -325,9 +325,12 @@ class DocFieldTransformer:
                 except ValueError:
                     pass
                 else:
-                    types.setdefault(typename, {})[argname] = \
-                        [nodes.Text(argtype)]
-                    fieldarg = argname
+                    # Check if argtype contains a comma, which indicates it's a
+                    # combined parameter name (e.g., "x1, x2") rather than a type
+                    if ',' not in argtype:
+                        types.setdefault(typename, {})[argname] = \
+                            [nodes.Text(argtype)]
+                        fieldarg = argname
 
             translatable_content = nodes.inline(field_body.rawsource,
                                                 translatable=True)
