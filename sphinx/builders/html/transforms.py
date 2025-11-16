@@ -46,6 +46,11 @@ class KeyboardTransform(SphinxPostTransform):
             if len(parts) == 1:
                 continue
 
+            # Filter out empty strings from the split result
+            parts = [part for part in parts if part]
+            if len(parts) == 1:
+                continue
+
             node.pop()
             while parts:
                 key = parts.pop(0)
