@@ -1,0 +1,71 @@
+diff --git a/sphinx/cmd/quickstart.py b/sphinx/cmd/quickstart.py
+index a40a21073..a374c2c57 100644
+--- a/sphinx/cmd/quickstart.py
++++ b/sphinx/cmd/quickstart.py
+@@ -129,6 +129,13 @@ def ok(x: str) -> str:
+     return x
+ 
+ 
++def path_or_empty(x: str) -> str:
++    """Validator that allows empty input or a valid directory path."""
++    if not x:
++        return x
++    return is_path(x)
++
++
+ def do_prompt(text: str, default: str = None, validator: Callable[[str], Any] = nonempty) -> Union[str, bool]:  # NOQA
+     while True:
+         if default is not None:
+@@ -223,7 +230,7 @@ def ask_user(d: Dict) -> None:
+         print(__('sphinx-quickstart will not overwrite existing Sphinx projects.'))
+         print()
+         d['path'] = do_prompt(__('Please enter a new root path (or just Enter to exit)'),
+-                              '', is_path)
++                              '', path_or_empty)
+         if not d['path']:
+             sys.exit(1)
+ 
+diff --git a/sphinx/util/typing.py b/sphinx/util/typing.py
+index 279268aee..5db26fa77 100644
+--- a/sphinx/util/typing.py
++++ b/sphinx/util/typing.py
+@@ -33,9 +33,9 @@ else:
+             ref = _ForwardRef(self.arg)
+             return ref._eval_type(globalns, localns)
+ 
+-if sys.version_info > (3, 10):
++try:
+     from types import Union as types_Union
+-else:
++except ImportError:
+     types_Union = None
+ 
+ if False:
+diff --git a/tests/test_quickstart.py b/tests/test_quickstart.py
+index 94144ef22..2a962283e 100644
+--- a/tests/test_quickstart.py
++++ b/tests/test_quickstart.py
+@@ -250,3 +250,23 @@ def test_extensions(tempdir):
+     ns = {}
+     exec(conffile.read_text(), ns)
+     assert ns['extensions'] == ['foo', 'bar', 'baz']
++
++
++def test_quickstart_existing_conf_py_exit(tempdir):
++    """Test that sphinx-quickstart can exit when conf.py already exists."""
++    # Create an initial conf.py
++    conffile = tempdir / 'conf.py'
++    conffile.write_text('# existing conf.py')
++
++    # Mock input: when asked for new path, return empty string to exit
++    answers = {
++        'Root path': str(tempdir),
++        'Please enter a new root path': '',  # Empty string to exit
++    }
++    qs.term_input = mock_input(answers)
++
++    d = {}
++    # This should exit with code 1 when user presses Enter
++    with pytest.raises(SystemExit) as exc_info:
++        qs.ask_user(d)
++    assert exc_info.value.code == 1

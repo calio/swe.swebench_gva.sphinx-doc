@@ -129,6 +129,13 @@ def ok(x: str) -> str:
     return x
 
 
+def path_or_empty(x: str) -> str:
+    """Validator that allows empty input or a valid directory path."""
+    if not x:
+        return x
+    return is_path(x)
+
+
 def do_prompt(text: str, default: str = None, validator: Callable[[str], Any] = nonempty) -> Union[str, bool]:  # NOQA
     while True:
         if default is not None:
@@ -223,7 +230,7 @@ def ask_user(d: Dict) -> None:
         print(__('sphinx-quickstart will not overwrite existing Sphinx projects.'))
         print()
         d['path'] = do_prompt(__('Please enter a new root path (or just Enter to exit)'),
-                              '', is_path)
+                              '', path_or_empty)
         if not d['path']:
             sys.exit(1)
 
