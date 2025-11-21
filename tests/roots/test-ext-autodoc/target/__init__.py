@@ -202,3 +202,16 @@ class CustomIter(object):
     def snafucate(self):
         """Makes this snafucated."""
         print("snafucated")
+
+
+class SwigOverloadedMethod(object):
+    """A class with SWIG-style overloaded method signatures in docstring."""
+
+    def process(self):
+        """process(int x) -> int
+        process(float x) -> float
+        process(str x) -> str
+
+        Process the input and return the result.
+        """
+        pass

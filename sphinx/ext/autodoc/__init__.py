@@ -1203,10 +1203,11 @@ class DocstringSignatureMixin:
         self._signatures = []
         result = None
         for i, doclines in enumerate(docstrings):
+            signature_end_index = None
             for j, line in enumerate(doclines):
                 if not line:
-                    # no lines in docstring, no match
-                    break
+                    # empty line - continue looking for more signatures
+                    continue
 
                 if line.endswith('\\'):
                     line = line.rstrip('\\').rstrip()
@@ -1214,17 +1215,23 @@ class DocstringSignatureMixin:
                 # match first line of docstring against signature RE
                 match = py_ext_sig_re.match(line)
                 if not match:
+                    # non-matching line - stop looking for signatures
+                    if result is not None:
+                        # we already found at least one signature, so stop here
+                        signature_end_index = j
                     break
                 exmod, path, base, args, retann = match.groups()
 
                 # the base name must match ours
                 if base not in valid_names:
+                    # base name doesn't match - stop looking for signatures
+                    if result is not None:
+                        # we already found at least one signature, so stop here
+                        signature_end_index = j
                     break
 
-                # re-prepare docstring to ignore more leading indentation
-                tab_width = self.directive.state.document.settings.tab_width  # type: ignore
-                self._new_docstrings[i] = prepare_docstring('\n'.join(doclines[j + 1:]),
-                                                            tabsize=tab_width)
+                # track where signatures end
+                signature_end_index = j + 1
 
                 if result is None:
                     # first signature
@@ -1234,6 +1241,11 @@ class DocstringSignatureMixin:
                     self._signatures.append("(%s) -> %s" % (args, retann))
 
             if result:
+                # update docstring to skip all signatures
+                if signature_end_index is not None:
+                    tab_width = self.directive.state.document.settings.tab_width  # type: ignore
+                    self._new_docstrings[i] = prepare_docstring('\n'.join(doclines[signature_end_index:]),
+                                                                tabsize=tab_width)
                 # finish the loop when signature found
                 break
 

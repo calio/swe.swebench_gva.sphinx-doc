@@ -404,6 +404,30 @@ def test_autodoc_docstring_signature(app):
 
 
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
+def test_autodoc_docstring_signature_overloaded(app):
+    """Test that multiple overloaded method signatures are picked up from docstring."""
+    options = {"members": None}
+    actual = do_autodoc(app, 'class', 'target.SwigOverloadedMethod', options)
+    result = list(actual)
+    
+    # Check that the class is documented
+    assert '.. py:class:: SwigOverloadedMethod()' in result
+    
+    # Check that the method is documented with the first signature
+    assert '.. py:method:: SwigOverloadedMethod.process(int x) -> int' in result
+    
+    # Check that subsequent signatures are included
+    # The format_signature method should include all signatures
+    method_sig_idx = result.index('.. py:method:: SwigOverloadedMethod.process(int x) -> int')
+    method_section = '\n'.join(result[method_sig_idx:method_sig_idx+10])
+    
+    # Verify that all three overloaded signatures are present
+    assert '(int x) -> int' in method_section
+    assert '(float x) -> float' in method_section
+    assert '(str x) -> str' in method_section
+
+
+@pytest.mark.sphinx('html', testroot='ext-autodoc')
 def test_autoclass_content_and_docstring_signature_class(app):
     app.config.autoclass_content = 'class'
     options = {"members": None,

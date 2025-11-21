@@ -252,6 +252,20 @@ def test_LiteralIncludeReader_dedent(literal_inc_path):
 
 
 @pytest.mark.xfail(os.name != 'posix', reason="Not working on windows")
+def test_LiteralIncludeReader_prepend_append_with_dedent(literal_inc_path):
+    # Test that prepend/append preserve their indentation when dedent is applied
+    # This is a regression test for issue #10323
+    options = {'lines': '9-11', 'dedent': None, 'prepend': '    def outer():', 'append': '        pass'}
+    reader = LiteralIncludeReader(literal_inc_path, options, DUMMY_CONFIG)
+    content, lines = reader.read()
+    assert content == ("    def outer():\n"
+                       "def baz():\n"
+                       "    pass\n"
+                       "\n"
+                       "        pass\n")
+
+
+@pytest.mark.xfail(os.name != 'posix', reason="Not working on windows")
 def test_LiteralIncludeReader_tabwidth(testroot):
     # tab-width: 4
     options = {'tab-width': 4, 'pyobject': 'Qux'}
