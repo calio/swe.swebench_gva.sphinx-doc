@@ -1033,6 +1033,47 @@ def test_info_field_list_var(app):
                 refdomain="py", reftype="class", reftarget="int", **{"py:class": "Class"})
 
 
+def test_info_field_list_with_union_type(app):
+    text = (".. py:class:: Class\n"
+            "\n"
+            "   :param int | str value: blah blah\n"
+            "   :param items: blah blah\n"
+            "   :type items: bytes | str\n")
+    doctree = restructuredtext.parse(app, text)
+
+    assert_node(doctree, (addnodes.index,
+                          [desc, (desc_signature,
+                                  [desc_content, nodes.field_list, nodes.field])]))
+    assert_node(doctree[1][1][0][0], ([nodes.field_name, "Parameters"],
+                                      [nodes.field_body, nodes.bullet_list]))
+
+    # :param int | str value:
+    assert_node(doctree[1][1][0][0][1][0][0][0],
+                ([addnodes.literal_strong, "value"],
+                 " (",
+                 [pending_xref, addnodes.literal_emphasis, "int"],
+                 " ",
+                 [desc_sig_punctuation, "|"],
+                 " ",
+                 [pending_xref, addnodes.literal_emphasis, "str"],
+                 ")",
+                 " -- ",
+                 "blah blah"))
+
+    # :param items: + :type items: bytes | str
+    assert_node(doctree[1][1][0][0][1][0][1][0],
+                ([addnodes.literal_strong, "items"],
+                 " (",
+                 [pending_xref, addnodes.literal_emphasis, "bytes"],
+                 " ",
+                 [desc_sig_punctuation, "|"],
+                 " ",
+                 [pending_xref, addnodes.literal_emphasis, "str"],
+                 ")",
+                 " -- ",
+                 "blah blah"))
+
+
 @pytest.mark.sphinx(freshenv=True)
 def test_module_index(app):
     text = (".. py:module:: docutils\n"

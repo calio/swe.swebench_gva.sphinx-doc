@@ -34,7 +34,7 @@ else:
             return ref._eval_type(globalns, localns)
 
 if sys.version_info > (3, 10):
-    from types import Union as types_Union
+    from types import UnionType as types_Union
 else:
     types_Union = None
 
