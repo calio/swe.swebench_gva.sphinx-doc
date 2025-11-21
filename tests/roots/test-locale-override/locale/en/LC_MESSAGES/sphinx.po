@@ -1,0 +1,10 @@
+# Test locale override for sphinx
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Fig. %s"
+msgstr "Custom Fig. %s"
+
+msgid "Listing %s"
+msgstr "Custom Listing %s"
