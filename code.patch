@@ -1,0 +1,141 @@
+diff --git a/sphinx/domains/python.py b/sphinx/domains/python.py
+index 9875a9f4b..1aa333936 100644
+--- a/sphinx/domains/python.py
++++ b/sphinx/domains/python.py
+@@ -109,7 +109,7 @@ def type_to_xref(text: str, env: BuildEnvironment = None) -> addnodes.pending_xr
+ 
+ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Node]:
+     """Parse type annotation."""
+-    def unparse(node: ast.AST) -> List[Node]:
++    def unparse(node: ast.AST, in_literal: bool = False) -> List[Node]:
+         if isinstance(node, ast.Attribute):
+             return [nodes.Text("%s.%s" % (unparse(node.value)[0], node.attr))]
+         elif isinstance(node, ast.BinOp):
+@@ -123,11 +123,15 @@ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Nod
+             if node.value is Ellipsis:
+                 return [addnodes.desc_sig_punctuation('', "...")]
+             else:
+-                return [nodes.Text(node.value)]
++                if in_literal:
++                    # Wrap literal values in inline node to prevent xref conversion
++                    return [nodes.inline('', str(node.value))]
++                else:
++                    return [nodes.Text(node.value)]
+         elif isinstance(node, ast.Expr):
+-            return unparse(node.value)
++            return unparse(node.value, in_literal)
+         elif isinstance(node, ast.Index):
+-            return unparse(node.value)
++            return unparse(node.value, in_literal)
+         elif isinstance(node, ast.List):
+             result = [addnodes.desc_sig_punctuation('', '[')]
+             if node.elts:
+@@ -135,26 +139,32 @@ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Nod
+                 # last element of result if the for-loop was run at least
+                 # once
+                 for elem in node.elts:
+-                    result.extend(unparse(elem))
++                    result.extend(unparse(elem, in_literal))
+                     result.append(addnodes.desc_sig_punctuation('', ', '))
+                 result.pop()
+             result.append(addnodes.desc_sig_punctuation('', ']'))
+             return result
+         elif isinstance(node, ast.Module):
+-            return sum((unparse(e) for e in node.body), [])
++            return sum((unparse(e, in_literal) for e in node.body), [])
+         elif isinstance(node, ast.Name):
+             return [nodes.Text(node.id)]
+         elif isinstance(node, ast.Subscript):
+             result = unparse(node.value)
+             result.append(addnodes.desc_sig_punctuation('', '['))
+-            result.extend(unparse(node.slice))
++            # Check if this is a Literal subscript
++            is_literal_subscript = False
++            if isinstance(node.value, ast.Name) and node.value.id == 'Literal':
++                is_literal_subscript = True
++            elif isinstance(node.value, ast.Attribute) and node.value.attr == 'Literal':
++                is_literal_subscript = True
++            result.extend(unparse(node.slice, in_literal=is_literal_subscript))
+             result.append(addnodes.desc_sig_punctuation('', ']'))
+             return result
+         elif isinstance(node, ast.Tuple):
+             if node.elts:
+                 result = []
+                 for elem in node.elts:
+-                    result.extend(unparse(elem))
++                    result.extend(unparse(elem, in_literal))
+                     result.append(addnodes.desc_sig_punctuation('', ', '))
+                 result.pop()
+             else:
+@@ -167,7 +177,11 @@ def _parse_annotation(annotation: str, env: BuildEnvironment = None) -> List[Nod
+                 if isinstance(node, ast.Ellipsis):
+                     return [addnodes.desc_sig_punctuation('', "...")]
+                 elif isinstance(node, ast.NameConstant):
+-                    return [nodes.Text(node.value)]
++                    if in_literal:
++                        # Wrap literal values in inline node to prevent xref conversion
++                        return [nodes.inline('', str(node.value))]
++                    else:
++                        return [nodes.Text(node.value)]
+ 
+             raise SyntaxError  # unsupported syntax
+ 
+diff --git a/tests/test_domain_py.py b/tests/test_domain_py.py
+index 067febcf4..fd2eb1f1d 100644
+--- a/tests/test_domain_py.py
++++ b/tests/test_domain_py.py
+@@ -342,6 +342,54 @@ def test_parse_annotation(app):
+     assert_node(doctree[0], pending_xref, refdomain="py", reftype="obj", reftarget="None")
+ 
+ 
++def test_parse_annotation_literal(app):
++    # Literal values should not be converted to xrefs
++    doctree = _parse_annotation("Literal[True]", app.env)
++    assert_node(doctree, ([pending_xref, "Literal"],
++                          [desc_sig_punctuation, "["],
++                          [nodes.inline, "True"],
++                          [desc_sig_punctuation, "]"]))
++
++    doctree = _parse_annotation("Literal[1]", app.env)
++    assert_node(doctree, ([pending_xref, "Literal"],
++                          [desc_sig_punctuation, "["],
++                          [nodes.inline, "1"],
++                          [desc_sig_punctuation, "]"]))
++
++    doctree = _parse_annotation("Literal[\"foo\"]", app.env)
++    assert_node(doctree, ([pending_xref, "Literal"],
++                          [desc_sig_punctuation, "["],
++                          [nodes.inline, "foo"],
++                          [desc_sig_punctuation, "]"]))
++
++    doctree = _parse_annotation("Literal[True, False]", app.env)
++    assert_node(doctree, ([pending_xref, "Literal"],
++                          [desc_sig_punctuation, "["],
++                          [nodes.inline, "True"],
++                          [desc_sig_punctuation, ", "],
++                          [nodes.inline, "False"],
++                          [desc_sig_punctuation, "]"]))
++
++    # typing.Literal should also work
++    doctree = _parse_annotation("typing.Literal[True]", app.env)
++    assert_node(doctree, ([pending_xref, "typing.Literal"],
++                          [desc_sig_punctuation, "["],
++                          [nodes.inline, "True"],
++                          [desc_sig_punctuation, "]"]))
++
++    # Literal inside Union should work
++    doctree = _parse_annotation("Union[int, Literal[\"foo\"]]", app.env)
++    assert_node(doctree, ([pending_xref, "Union"],
++                          [desc_sig_punctuation, "["],
++                          [pending_xref, "int"],
++                          [desc_sig_punctuation, ", "],
++                          [pending_xref, "Literal"],
++                          [desc_sig_punctuation, "["],
++                          [nodes.inline, "foo"],
++                          [desc_sig_punctuation, "]"],
++                          [desc_sig_punctuation, "]"]))
++
++
+ def test_pyfunction_signature(app):
+     text = ".. py:function:: hello(name: str) -> str"
+     doctree = restructuredtext.parse(app, text)

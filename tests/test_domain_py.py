@@ -342,6 +342,54 @@ def test_parse_annotation(app):
     assert_node(doctree[0], pending_xref, refdomain="py", reftype="obj", reftarget="None")
 
 
+def test_parse_annotation_literal(app):
+    # Literal values should not be converted to xrefs
+    doctree = _parse_annotation("Literal[True]", app.env)
+    assert_node(doctree, ([pending_xref, "Literal"],
+                          [desc_sig_punctuation, "["],
+                          [nodes.inline, "True"],
+                          [desc_sig_punctuation, "]"]))
+
+    doctree = _parse_annotation("Literal[1]", app.env)
+    assert_node(doctree, ([pending_xref, "Literal"],
+                          [desc_sig_punctuation, "["],
+                          [nodes.inline, "1"],
+                          [desc_sig_punctuation, "]"]))
+
+    doctree = _parse_annotation("Literal[\"foo\"]", app.env)
+    assert_node(doctree, ([pending_xref, "Literal"],
+                          [desc_sig_punctuation, "["],
+                          [nodes.inline, "foo"],
+                          [desc_sig_punctuation, "]"]))
+
+    doctree = _parse_annotation("Literal[True, False]", app.env)
+    assert_node(doctree, ([pending_xref, "Literal"],
+                          [desc_sig_punctuation, "["],
+                          [nodes.inline, "True"],
+                          [desc_sig_punctuation, ", "],
+                          [nodes.inline, "False"],
+                          [desc_sig_punctuation, "]"]))
+
+    # typing.Literal should also work
+    doctree = _parse_annotation("typing.Literal[True]", app.env)
+    assert_node(doctree, ([pending_xref, "typing.Literal"],
+                          [desc_sig_punctuation, "["],
+                          [nodes.inline, "True"],
+                          [desc_sig_punctuation, "]"]))
+
+    # Literal inside Union should work
+    doctree = _parse_annotation("Union[int, Literal[\"foo\"]]", app.env)
+    assert_node(doctree, ([pending_xref, "Union"],
+                          [desc_sig_punctuation, "["],
+                          [pending_xref, "int"],
+                          [desc_sig_punctuation, ", "],
+                          [pending_xref, "Literal"],
+                          [desc_sig_punctuation, "["],
+                          [nodes.inline, "foo"],
+                          [desc_sig_punctuation, "]"],
+                          [desc_sig_punctuation, "]"]))
+
+
 def test_pyfunction_signature(app):
     text = ".. py:function:: hello(name: str) -> str"
     doctree = restructuredtext.parse(app, text)
