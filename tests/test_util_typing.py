@@ -18,6 +18,7 @@ from typing import (Any, Callable, Dict, Generator, List, NewType, Optional, Tup
 import pytest
 
 from sphinx.util.typing import restify, stringify
+from sphinx.ext.autodoc.mock import _make_subclass
 
 
 class MyClass1:
@@ -294,3 +295,18 @@ def test_stringify_type_union_operator():
 
 def test_stringify_broken_type_hints():
     assert stringify(BrokenType) == 'tests.test_util_typing.BrokenType'
+
+
+def test_restify_mocked_object():
+    """Test that mocked objects with empty __qualname__ are correctly restified."""
+    # Create a mocked class similar to torch.nn.Module
+    MockModuleClass = _make_subclass('Module', 'torch.nn')
+    
+    # Create an instance (which has __qualname__ = '')
+    mock_instance = MockModuleClass()
+    
+    # Test that restify correctly uses __display_name__ for mocked instances
+    assert restify(mock_instance) == ':py:class:`torch.nn.Module`'
+    
+    # Also test the class itself
+    assert restify(MockModuleClass) == ':py:class:`torch.nn.Module`'

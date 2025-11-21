@@ -120,7 +120,6 @@ def restify(cls: Optional[Type]) -> str:
         elif inspect.isNewType(cls):
             if sys.version_info > (3, 10):
                 # newtypes have correct module info since Python 3.10+
-                print(cls, type(cls), dir(cls))
                 return ':py:class:`%s.%s`' % (cls.__module__, cls.__name__)
             else:
                 return ':py:class:`%s`' % cls.__name__
@@ -192,7 +191,12 @@ def _restify_py37(cls: Optional[Type]) -> str:
     elif isinstance(cls, typing._SpecialForm):
         return ':py:obj:`~%s.%s`' % (cls.__module__, cls._name)
     elif hasattr(cls, '__qualname__'):
-        if cls.__module__ == 'typing':
+        # Check if this is a mocked object with empty __qualname__
+        # Mocked objects have __display_name__ attribute set to the full qualified name
+        if not cls.__qualname__ and hasattr(cls, '__display_name__'):
+            # Use __display_name__ for mocked objects with empty __qualname__
+            return ':py:class:`%s`' % cls.__display_name__
+        elif cls.__module__ == 'typing':
             return ':py:class:`~%s.%s`' % (cls.__module__, cls.__qualname__)
         else:
             return ':py:class:`%s.%s`' % (cls.__module__, cls.__qualname__)
@@ -220,7 +224,11 @@ def _restify_py36(cls: Optional[Type]) -> str:
         else:
             qualname = repr(cls).replace('typing.', '')
     elif hasattr(cls, '__qualname__'):
-        qualname = '%s.%s' % (module, cls.__qualname__)
+        # Check if this is a mocked object with empty __qualname__
+        if not cls.__qualname__ and hasattr(cls, '__display_name__'):
+            qualname = cls.__display_name__
+        else:
+            qualname = '%s.%s' % (module, cls.__qualname__)
     else:
         qualname = repr(cls)
 
@@ -274,7 +282,10 @@ def _restify_py36(cls: Optional[Type]) -> str:
         else:
             return ':py:obj:`Union`'
     elif hasattr(cls, '__qualname__'):
-        if cls.__module__ == 'typing':
+        # Check if this is a mocked object with empty __qualname__
+        if not cls.__qualname__ and hasattr(cls, '__display_name__'):
+            return ':py:class:`%s`' % cls.__display_name__
+        elif cls.__module__ == 'typing':
             return ':py:class:`~%s.%s`' % (cls.__module__, cls.__qualname__)
         else:
             return ':py:class:`%s.%s`' % (cls.__module__, cls.__qualname__)
