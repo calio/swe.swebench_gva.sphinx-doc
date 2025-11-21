@@ -400,6 +400,8 @@ def html_visit_inheritance_diagram(self: HTML5Translator, node: inheritance_diag
     Output the graph for HTML.  This will insert a PNG with clickable
     image map.
     """
+    from os import path
+    
     graph = node['graph']
 
     graph_hash = get_graph_hash(node)
@@ -413,12 +415,23 @@ def html_visit_inheritance_diagram(self: HTML5Translator, node: inheritance_diag
     for child in pending_xrefs:
         if child.get('refuri') is not None:
             if graphviz_output_format == 'SVG':
-                urls[child['reftitle']] = "../" + child.get('refuri')
+                # For SVG, we need to calculate the relative path from the SVG file
+                # (which is in imgpath) to the target document
+                refuri = child.get('refuri')
+                # Calculate relative path from imgpath to the target
+                svg_dir = path.join(self.builder.outdir, self.builder.imgpath)
+                target_path = path.join(self.builder.outdir, refuri)
+                rel_path = path.relpath(target_path, svg_dir)
+                urls[child['reftitle']] = rel_path
             else:
                 urls[child['reftitle']] = child.get('refuri')
         elif child.get('refid') is not None:
             if graphviz_output_format == 'SVG':
-                urls[child['reftitle']] = '../' + current_filename + '#' + child.get('refid')
+                # For SVG, calculate relative path from imgpath to current document
+                svg_dir = path.join(self.builder.outdir, self.builder.imgpath)
+                current_path = path.join(self.builder.outdir, current_filename)
+                rel_path = path.relpath(current_path, svg_dir)
+                urls[child['reftitle']] = rel_path + '#' + child.get('refid')
             else:
                 urls[child['reftitle']] = '#' + child.get('refid')
 

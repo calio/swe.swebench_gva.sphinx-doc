@@ -339,9 +339,29 @@ class HyperlinkAvailabilityCheckWorker(Thread):
                 # Non-supported URI schemes (ex. ftp)
                 return 'unchecked', '', 0
 
+            # split off anchor
+            if '#' in uri:
+                req_file, anchor = uri.split('#', 1)
+                for rex in self.anchors_ignore:
+                    if rex.match(anchor):
+                        anchor = ''
+                        break
+            else:
+                req_file = uri
+                anchor = ''
+
             src_dir = path.dirname(hyperlink.docpath)
-            if path.exists(path.join(src_dir, uri)):
-                return 'working', '', 0
+            filepath = path.join(src_dir, req_file)
+            
+            if path.exists(filepath):
+                # File exists, now check anchor if present
+                if anchor and self.check_anchors:
+                    if self._check_anchor_in_file(filepath, unquote(anchor)):
+                        return 'working', '', 0
+                    else:
+                        return 'broken', __("Anchor '%s' not found") % anchor, 0
+                else:
+                    return 'working', '', 0
             return 'broken', '', 0
 
         # need to actually check the URI
@@ -352,6 +372,21 @@ class HyperlinkAvailabilityCheckWorker(Thread):
                 break
 
         return status, info, code
+
+    def _check_anchor_in_file(self, filepath: str, anchor: str) -> bool:
+        """Checks if an anchor exists in a local file.
+        Returns True if anchor was found, False otherwise.
+        """
+        try:
+            with open(filepath, 'r', encoding='utf-8', errors='ignore') as f:
+                content = f.read()
+            # Look for id or name attributes matching the anchor
+            # This is a simple check for HTML-like anchors
+            import re as regex_module
+            pattern = r'(?:id|name)\s*=\s*["\']?' + regex_module.escape(anchor) + r'["\']?'
+            return bool(regex_module.search(pattern, content))
+        except (IOError, OSError):
+            return False
 
     def _retrieval_methods(self,
                            check_anchors: bool,
