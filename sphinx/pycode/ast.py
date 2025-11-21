@@ -214,7 +214,11 @@ class _UnparseVisitor(ast.NodeVisitor):
 
     def visit_Tuple(self, node: ast.Tuple) -> str:
         if node.elts:
-            return "(" + ", ".join(self.visit(e) for e in node.elts) + ")"
+            elts_str = ", ".join(self.visit(e) for e in node.elts)
+            # Add trailing comma for 1-element tuples to distinguish from parenthesized expressions
+            if len(node.elts) == 1:
+                elts_str += ","
+            return "(" + elts_str + ")"
         else:
             return "()"
 

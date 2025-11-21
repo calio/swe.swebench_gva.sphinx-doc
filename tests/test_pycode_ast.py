@@ -54,6 +54,7 @@ from sphinx.pycode import ast
     ("- 1", "- 1"),                             # UnaryOp
     ("- a", "- a"),                             # USub
     ("(1, 2, 3)", "(1, 2, 3)"),                   # Tuple
+    ("(1,)", "(1,)"),                           # Tuple (single element)
     ("()", "()"),                               # Tuple (empty)
 ])
 def test_unparse(source, expected):
