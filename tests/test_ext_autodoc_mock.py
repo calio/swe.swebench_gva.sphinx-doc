@@ -11,6 +11,7 @@
 import abc
 import sys
 from importlib import import_module
+from typing import TypeVar
 
 import pytest
 
@@ -117,3 +118,16 @@ def test_mock_decorator():
     assert func.__doc__ == "docstring"
     assert Foo.meth.__doc__ == "docstring"
     assert Bar.__doc__ == "docstring"
+
+
+def test_MockObject_with_generic_type():
+    """Test that MockObject works with generic types (TypeVar)."""
+    mock = _MockObject()
+    T = TypeVar('T')
+
+    class SubClass(mock.SomeClass[T]):
+        """docstring of SubClass"""
+
+    obj = SubClass()
+    assert SubClass.__doc__ == "docstring of SubClass"
+    assert isinstance(obj, SubClass)
