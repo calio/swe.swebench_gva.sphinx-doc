@@ -78,6 +78,34 @@ def test_prepend_prolog_without_CR(app):
                                       ('dummy.rst', 1, 'Sphinx is a document generator')]
 
 
+def test_prepend_prolog_with_domain_directive(app):
+    # Test that domain directives in headings are not treated as docinfo
+    # Regression test for issue where :mod:`mypackage` was treated as docinfo
+    prolog = 'this is rst_prolog\nhello reST!'
+    content = StringList([':mod:`mypackage2`',
+                          '=================',
+                          '',
+                          'Content',
+                          '',
+                          'Subheading',
+                          '----------'],
+                         'mypackage.rst')
+    prepend_prolog(content, prolog)
+
+    # The domain directive should NOT be treated as docinfo, so prolog should be
+    # inserted at the beginning, not after the heading
+    assert list(content.xitems()) == [('<rst_prolog>', 0, 'this is rst_prolog'),
+                                      ('<rst_prolog>', 1, 'hello reST!'),
+                                      ('<generated>', 0, ''),
+                                      ('mypackage.rst', 0, ':mod:`mypackage2`'),
+                                      ('mypackage.rst', 1, '================='),
+                                      ('mypackage.rst', 2, ''),
+                                      ('mypackage.rst', 3, 'Content'),
+                                      ('mypackage.rst', 4, ''),
+                                      ('mypackage.rst', 5, 'Subheading'),
+                                      ('mypackage.rst', 6, '----------')]
+
+
 def test_textwidth():
     assert textwidth('Hello') == 5
     assert textwidth('русский язык') == 12

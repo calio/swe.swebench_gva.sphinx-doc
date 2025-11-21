@@ -332,9 +332,29 @@ class HyperlinkAvailabilityCheckWorker(Thread):
                 # Non-supported URI schemes (ex. ftp)
                 return 'unchecked', '', 0
 
+            # split off anchor
+            if '#' in uri:
+                req_file, anchor = uri.split('#', 1)
+                for rex in self.anchors_ignore:
+                    if rex.match(anchor):
+                        anchor = ''
+                        break
+            else:
+                req_file = uri
+                anchor = ''
+
             src_dir = path.dirname(hyperlink.docpath)
-            if path.exists(path.join(src_dir, uri)):
-                return 'working', '', 0
+            filepath = path.join(src_dir, req_file)
+            
+            if path.exists(filepath):
+                # File exists, now check anchor if present
+                if anchor and self.check_anchors:
+                    if self._check_anchor_in_file(filepath, unquote(anchor)):
+                        return 'working', '', 0
+                    else:
+                        return 'broken', __("Anchor '%s' not found") % anchor, 0
+                else:
+                    return 'working', '', 0
             return 'broken', '', 0
 
         # need to actually check the URI
