@@ -1,0 +1,73 @@
+diff --git a/sphinx/directives/other.py b/sphinx/directives/other.py
+index 19f7c0a8d..cd076439b 100644
+--- a/sphinx/directives/other.py
++++ b/sphinx/directives/other.py
+@@ -1,6 +1,7 @@
+ from __future__ import annotations
+ 
+ import re
++from pathlib import Path
+ from typing import TYPE_CHECKING, Any, cast
+ 
+ from docutils import nodes
+@@ -8,6 +9,7 @@ from docutils.parsers.rst import directives
+ from docutils.parsers.rst.directives.admonitions import BaseAdmonition
+ from docutils.parsers.rst.directives.misc import Class
+ from docutils.parsers.rst.directives.misc import Include as BaseInclude
++from docutils.statemachine import string2lines
+ 
+ from sphinx import addnodes
+ from sphinx.domains.changeset import VersionChange  # noqa: F401  # for compatibility
+@@ -376,7 +378,51 @@ class Include(BaseInclude, SphinxDirective):
+         rel_filename, filename = self.env.relfn2path(self.arguments[0])
+         self.arguments[0] = filename
+         self.env.note_included(filename)
+-        return super().run()
++        
++        # Emit source-read event for included files to allow extensions to modify them
++        # This is necessary because the Include directive reads files directly from disk
++        # without going through Sphinx's event system
++        return self._run_with_source_read_event()
++
++    def _run_with_source_read_event(self) -> list[Node]:
++        """Run the include directive with source-read event emission."""
++        # We need to intercept the file reading to emit the source-read event
++        # Store the original read method
++        from docutils import io as docutils_io
++        
++        original_read = docutils_io.FileInput.read
++        
++        def read_with_event(file_input_self: Any) -> str:
++            # Read the file content
++            content = original_read(file_input_self)
++            
++            # Emit source-read event for the included file
++            # Get the docname from the file path
++            source_path = file_input_self.source
++            # source_path might be a file object, get the name attribute
++            if hasattr(source_path, 'name'):
++                source_path = source_path.name
++            try:
++                # Convert the file path to a docname
++                docname = self.env.path2doc(source_path)
++                if docname:
++                    # Emit the source-read event
++                    arg = [content]
++                    self.env.events.emit('source-read', docname, arg)
++                    content = arg[0]
++            except Exception:
++                # If we can't determine the docname, just use the original content
++                pass
++            
++            return content
++        
++        try:
++            # Monkey-patch the read method temporarily
++            docutils_io.FileInput.read = read_with_event
++            return super().run()
++        finally:
++            # Restore the original read method
++            docutils_io.FileInput.read = original_read
+ 
+ 
+ def setup(app: Sphinx) -> dict[str, Any]:

@@ -39,6 +39,11 @@ def __special_undoc__():
 
 
 class SampleClass:
+    @simple_decorator
+    def __init__(self):
+        """SampleClass.__init__.DOCSTRING"""
+        pass
+
     def _private_doc(self):
         """SampleClass._private_doc.DOCSTRING"""
         pass
@@ -175,6 +180,11 @@ class TestSkipMember:
         self.assert_skip('class', '__special_undoc__',
                          SampleClass.__special_undoc__, True,
                          'napoleon_include_special_with_doc')
+
+    def test_class_decorated_init_doc(self):
+        self.assert_skip('class', '__init__',
+                         SampleClass.__init__, False,
+                         'napoleon_include_init_with_doc')
 
     def test_class_decorated_doc(self):
         self.assert_skip('class', '__decorated_func__',
