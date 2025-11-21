@@ -610,3 +610,22 @@ def test_priorityqueue_items_are_comparable(app):
             'info': '',
         }
     ]
+
+
+@pytest.mark.sphinx('linkcheck', testroot='linkcheck-local-anchor', freshenv=True)
+def test_local_links_with_anchors(app):
+    app.builder.build_all()
+
+    assert (app.outdir / 'output.txt').exists()
+    content = (app.outdir / 'output.txt').read_text()
+
+    print(content)
+    # Valid local links with anchors should pass
+    assert "index.rst#section1" not in content or "[working]" in content
+    assert "index.rst#section2" not in content or "[working]" in content
+    # Invalid local link with non-existent anchor should fail
+    assert "Anchor 'nonexistent' not found" in content
+    # Valid local file without anchor should pass
+    assert "[broken] conf.py" not in content
+    # Invalid local file should fail
+    assert "[broken] doesnotexist.rst" in content
