@@ -728,7 +728,15 @@ class Documenter:
 
             has_doc = bool(doc)
 
-            metadata = extract_metadata(doc)
+            # For variables, check attr_docs for metadata first
+            if (namespace, membername) in attr_docs:
+                # Get the documentation from attr_docs for variables
+                attr_doc_lines = attr_docs[(namespace, membername)]
+                attr_doc = '\n'.join(attr_doc_lines)
+                metadata = extract_metadata(attr_doc)
+            else:
+                metadata = extract_metadata(doc)
+
             if 'private' in metadata:
                 # consider a member private if docstring has "private" metadata
                 isprivate = True
