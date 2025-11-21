@@ -10,6 +10,7 @@
 """
 
 import sys
+import functools
 from collections import namedtuple
 from unittest import TestCase, mock
 
@@ -68,6 +69,37 @@ class SampleError(Exception):
 
 
 SampleNamedTuple = namedtuple('SampleNamedTuple', 'user_id block_type def_id')
+
+
+def _sample_decorator(func):
+    """A simple decorator that uses functools.wraps"""
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        return func(*args, **kwargs)
+    return wrapper
+
+
+def _sample_decorator_no_wraps(func):
+    """A decorator that doesn't use functools.wraps"""
+    def wrapper(*args, **kwargs):
+        return func(*args, **kwargs)
+    return wrapper
+
+
+class SampleClassWithDecoratedInit:
+    """Sample class with decorated __init__ using functools.wraps"""
+    @_sample_decorator
+    def __init__(self):
+        """SampleClassWithDecoratedInit.__init__.DOCSTRING"""
+        pass
+
+
+class SampleClassWithDecoratedInitNoWraps:
+    """Sample class with decorated __init__ without functools.wraps"""
+    @_sample_decorator_no_wraps
+    def __init__(self):
+        """SampleClassWithDecoratedInitNoWraps.__init__.DOCSTRING"""
+        pass
 
 
 class ProcessDocstringTest(TestCase):
@@ -205,3 +237,15 @@ class SkipMemberTest(TestCase):
     def test_module_special_undoc(self):
         self.assertSkip('module', '__special_undoc__', __special_undoc__, True,
                         'napoleon_include_special_with_doc')
+
+    def test_class_init_with_decorator_using_wraps(self):
+        """Test that decorated __init__ with functools.wraps is documented"""
+        self.assertSkip('class', '__init__',
+                        SampleClassWithDecoratedInit.__init__, False,
+                        'napoleon_include_init_with_doc')
+
+    def test_class_init_with_decorator_no_wraps(self):
+        """Test that decorated __init__ without functools.wraps is documented"""
+        self.assertSkip('class', '__init__',
+                        SampleClassWithDecoratedInitNoWraps.__init__, False,
+                        'napoleon_include_init_with_doc')
