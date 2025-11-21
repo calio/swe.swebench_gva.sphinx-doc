@@ -144,6 +144,23 @@ First line of docstring
         return 456
 
 
+class DocstringOverloadedSig(object):
+    """Class with overloaded method signatures in docstring."""
+    
+    def overloaded_meth(self):
+        """overloaded_meth(int) -> str
+        overloaded_meth(str) -> int
+        overloaded_meth(float) -> bool
+        
+        This method has multiple overloaded signatures.
+        
+        The first line contains the first signature.
+        The second line contains the second signature.
+        The third line contains the third signature.
+        """
+        pass
+
+
 class StrRepr(str):
     """docstring"""
 

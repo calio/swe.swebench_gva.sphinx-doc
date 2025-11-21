@@ -322,6 +322,33 @@ def test_autodoc_docstring_signature(app):
 
 
 @pytest.mark.sphinx('html', testroot='ext-autodoc')
+def test_autodoc_docstring_signature_overloaded(app):
+    """Test that overloaded method signatures are all picked up."""
+    options = {"members": None}
+    actual = do_autodoc(app, 'class', 'target.DocstringOverloadedSig', options)
+    assert list(actual) == [
+        '',
+        '.. py:class:: DocstringOverloadedSig()',
+        '   :module: target',
+        '',
+        '   Class with overloaded method signatures in docstring.',
+        '',
+        '',
+        '   .. py:method:: DocstringOverloadedSig.overloaded_meth(int) -> str',
+        '      (str) -> int',
+        '      (float) -> bool',
+        '      :module: target',
+        '',
+        '      This method has multiple overloaded signatures.',
+        '',
+        '      The first line contains the first signature.',
+        '      The second line contains the second signature.',
+        '      The third line contains the third signature.',
+        '',
+    ]
+
+
+@pytest.mark.sphinx('html', testroot='ext-autodoc')
 def test_autoclass_content_and_docstring_signature_class(app):
     app.config.autoclass_content = 'class'
     options = {"members": None,

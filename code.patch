@@ -1,0 +1,126 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index f8e4be999..9a6b80712 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -1062,10 +1062,36 @@ class DocstringSignatureMixin:
+                     valid_names.extend(cls.__name__ for cls in self.object.__mro__)
+             if base not in valid_names:
+                 continue
++            
++            # Collect all consecutive signature lines (for overloaded methods)
++            signatures = [(args, retann)]
++            remaining_lines = doclines[1:]
++            num_signatures = 1
++            
++            # Check for additional overloaded signatures on following lines
++            for j, line in enumerate(remaining_lines):
++                if not line:
++                    # Empty line marks end of signatures
++                    break
++                match = py_ext_sig_re.match(line)
++                if not match:
++                    # Non-signature line marks end of signatures
++                    break
++                exmod2, path2, base2, args2, retann2 = match.groups()
++                # Only collect if it's the same function name
++                if base2 == base:
++                    signatures.append((args2, retann2))
++                    num_signatures += 1
++                else:
++                    break
++            
+             # re-prepare docstring to ignore more leading indentation
+             tab_width = self.directive.state.document.settings.tab_width  # type: ignore
+-            self._new_docstrings[i] = prepare_docstring('\n'.join(doclines[1:]),
++            self._new_docstrings[i] = prepare_docstring('\n'.join(remaining_lines[num_signatures - 1:]),
+                                                         tabsize=tab_width)
++            
++            # Store all signatures for later use in format_signature
++            self._signatures = signatures
+             result = args, retann
+             # don't look any further
+             break
+@@ -1088,6 +1114,17 @@ class DocstringSignatureMixin:
+             result = self._find_signature()
+             if result is not None:
+                 self.args, self.retann = result
++                # Handle multiple overloaded signatures
++                if hasattr(self, '_signatures') and len(self._signatures) > 1:
++                    # Format multiple signatures and join with newlines
++                    sigs = []
++                    for sig_args, sig_retann in self._signatures:
++                        sig = "(%s)" % sig_args if sig_args else "()"
++                        if sig_retann:
++                            sig += " -> %s" % sig_retann
++                        sigs.append(sig)
++                    # Return the formatted signatures joined by newlines
++                    return "\n".join(sigs)
+         return super().format_signature(**kwargs)  # type: ignore
+ 
+ 
+diff --git a/tests/roots/test-ext-autodoc/target/__init__.py b/tests/roots/test-ext-autodoc/target/__init__.py
+index b6684ee85..314614296 100644
+--- a/tests/roots/test-ext-autodoc/target/__init__.py
++++ b/tests/roots/test-ext-autodoc/target/__init__.py
+@@ -144,6 +144,23 @@ First line of docstring
+         return 456
+ 
+ 
++class DocstringOverloadedSig(object):
++    """Class with overloaded method signatures in docstring."""
++    
++    def overloaded_meth(self):
++        """overloaded_meth(int) -> str
++        overloaded_meth(str) -> int
++        overloaded_meth(float) -> bool
++        
++        This method has multiple overloaded signatures.
++        
++        The first line contains the first signature.
++        The second line contains the second signature.
++        The third line contains the third signature.
++        """
++        pass
++
++
+ class StrRepr(str):
+     """docstring"""
+ 
+diff --git a/tests/test_ext_autodoc_configs.py b/tests/test_ext_autodoc_configs.py
+index 22558885b..0f920fa60 100644
+--- a/tests/test_ext_autodoc_configs.py
++++ b/tests/test_ext_autodoc_configs.py
+@@ -321,6 +321,33 @@ def test_autodoc_docstring_signature(app):
+     ]
+ 
+ 
++@pytest.mark.sphinx('html', testroot='ext-autodoc')
++def test_autodoc_docstring_signature_overloaded(app):
++    """Test that overloaded method signatures are all picked up."""
++    options = {"members": None}
++    actual = do_autodoc(app, 'class', 'target.DocstringOverloadedSig', options)
++    assert list(actual) == [
++        '',
++        '.. py:class:: DocstringOverloadedSig()',
++        '   :module: target',
++        '',
++        '   Class with overloaded method signatures in docstring.',
++        '',
++        '',
++        '   .. py:method:: DocstringOverloadedSig.overloaded_meth(int) -> str',
++        '      (str) -> int',
++        '      (float) -> bool',
++        '      :module: target',
++        '',
++        '      This method has multiple overloaded signatures.',
++        '',
++        '      The first line contains the first signature.',
++        '      The second line contains the second signature.',
++        '      The third line contains the third signature.',
++        '',
++    ]
++
++
+ @pytest.mark.sphinx('html', testroot='ext-autodoc')
+ def test_autoclass_content_and_docstring_signature_class(app):
+     app.config.autoclass_content = 'class'
