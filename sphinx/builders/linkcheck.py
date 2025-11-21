@@ -109,6 +109,55 @@ class CheckExternalLinksBuilder(Builder):
             thread.start()
             self.workers.append(thread)
 
+    def check_local_file(self, uri: str, docname: str) -> Tuple[str, str, int]:
+        """Check if a local file exists and is valid.
+        
+        Returns a tuple of (status, info, code) where:
+        - status: 'working' or 'broken'
+        - info: error message if broken, empty string if working
+        - code: HTTP-like status code (0 for local files)
+        """
+        # Split off anchor
+        if '#' in uri:
+            req_path, anchor = uri.split('#', 1)
+            for rex in self.anchors_ignore:
+                if rex.match(anchor):
+                    anchor = None
+                    break
+        else:
+            req_path = uri
+            anchor = None
+
+        # Resolve the path relative to the source directory
+        # First, try to resolve relative to the document's directory
+        docdir = path.dirname(self.env.doc2path(docname))
+        
+        # Handle different path formats
+        if req_path.startswith('/'):
+            # Absolute path from source root
+            target_path = path.join(self.env.srcdir, req_path.lstrip('/'))
+        else:
+            # Relative path from document directory
+            target_path = path.normpath(path.join(docdir, req_path))
+
+        # Check if file exists
+        if not path.exists(target_path):
+            return 'broken', 'File not found: %s' % target_path, 0
+
+        # If it's a directory, check for index.rst or index.html
+        if path.isdir(target_path):
+            for index_file in ('index.rst', 'index.html', 'index.md'):
+                index_path = path.join(target_path, index_file)
+                if path.exists(index_path):
+                    target_path = index_path
+                    break
+            else:
+                return 'broken', 'Directory has no index file: %s' % target_path, 0
+
+        # For now, we don't validate anchors in local files
+        # This could be enhanced in the future
+        return 'working', '', 0
+
     def check_thread(self) -> None:
         kwargs = {
             'allow_redirects': True,
@@ -212,24 +261,31 @@ class CheckExternalLinksBuilder(Builder):
             # check for various conditions without bothering the network
             if len(uri) == 0 or uri.startswith(('#', 'mailto:', 'ftp:')):
                 return 'unchecked', '', 0
-            elif not uri.startswith(('http:', 'https:')):
-                return 'local', '', 0
-            elif uri in self.good:
+            
+            # Check cache first (for both local and external links)
+            if uri in self.good:
                 return 'working', 'old', 0
             elif uri in self.broken:
                 return 'broken', self.broken[uri], 0
             elif uri in self.redirected:
                 return 'redirected', self.redirected[uri][0], self.redirected[uri][1]
+            
+            # Check ignore patterns
             for rex in self.to_ignore:
                 if rex.match(uri):
                     return 'ignored', '', 0
+            
+            # Check local files
+            if not uri.startswith(('http:', 'https:')):
+                status, info, code = self.check_local_file(uri, docname)
+            else:
+                # need to actually check the URI
+                for _ in range(self.app.config.linkcheck_retries):
+                    status, info, code = check_uri()
+                    if status != "broken":
+                        break
 
-            # need to actually check the URI
-            for _ in range(self.app.config.linkcheck_retries):
-                status, info, code = check_uri()
-                if status != "broken":
-                    break
-
+            # Cache the result
             if status == "working":
                 self.good.add(uri)
             elif status == "broken":
@@ -266,10 +322,6 @@ class CheckExternalLinksBuilder(Builder):
                 logger.info(darkgray('-ignored- ') + uri + ': ' + info)
             else:
                 logger.info(darkgray('-ignored- ') + uri)
-            self.write_linkstat(linkstat)
-        elif status == 'local':
-            logger.info(darkgray('-local-   ') + uri)
-            self.write_entry('local', docname, filename, lineno, uri)
             self.write_linkstat(linkstat)
         elif status == 'working':
             logger.info(darkgreen('ok        ') + uri + info)
@@ -324,7 +376,7 @@ class CheckExternalLinksBuilder(Builder):
         # image nodes
         for imgnode in doctree.traverse(nodes.image):
             uri = imgnode['candidates'].get('?')
-            if uri and '://' in uri:
+            if uri:
                 lineno = get_node_line(imgnode)
                 self.wqueue.put((uri, docname, lineno), False)
                 n += 1

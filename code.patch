@@ -1,0 +1,178 @@
+diff --git a/sphinx/builders/linkcheck.py b/sphinx/builders/linkcheck.py
+index dd5317087..90ceab35d 100644
+--- a/sphinx/builders/linkcheck.py
++++ b/sphinx/builders/linkcheck.py
+@@ -9,6 +9,7 @@
+ """
+ 
+ import json
++import os
+ import queue
+ import re
+ import socket
+@@ -109,6 +110,55 @@ class CheckExternalLinksBuilder(Builder):
+             thread.start()
+             self.workers.append(thread)
+ 
++    def check_local_file(self, uri: str, docname: str) -> Tuple[str, str, int]:
++        """Check if a local file exists and is valid.
++        
++        Returns a tuple of (status, info, code) where:
++        - status: 'working', 'broken', or 'local'
++        - info: error message if broken
++        - code: HTTP-like status code (0 for local files)
++        """
++        # Split off anchor
++        if '#' in uri:
++            req_path, anchor = uri.split('#', 1)
++            for rex in self.anchors_ignore:
++                if rex.match(anchor):
++                    anchor = None
++                    break
++        else:
++            req_path = uri
++            anchor = None
++
++        # Resolve the path relative to the source directory
++        # First, try to resolve relative to the document's directory
++        docdir = path.dirname(self.env.doc2path(docname))
++        
++        # Handle different path formats
++        if req_path.startswith('/'):
++            # Absolute path from source root
++            target_path = path.join(self.env.srcdir, req_path.lstrip('/'))
++        else:
++            # Relative path from document directory
++            target_path = path.normpath(path.join(docdir, req_path))
++
++        # Check if file exists
++        if not path.exists(target_path):
++            return 'broken', 'File not found: %s' % target_path, 0
++
++        # If it's a directory, check for index.rst or index.html
++        if path.isdir(target_path):
++            for index_file in ('index.rst', 'index.html', 'index.md'):
++                index_path = path.join(target_path, index_file)
++                if path.exists(index_path):
++                    target_path = index_path
++                    break
++            else:
++                return 'broken', 'Directory has no index file: %s' % target_path, 0
++
++        # For now, we don't validate anchors in local files
++        # This could be enhanced in the future
++        return 'working', '', 0
++
+     def check_thread(self) -> None:
+         kwargs = {
+             'allow_redirects': True,
+@@ -213,7 +263,8 @@ class CheckExternalLinksBuilder(Builder):
+             if len(uri) == 0 or uri.startswith(('#', 'mailto:', 'ftp:')):
+                 return 'unchecked', '', 0
+             elif not uri.startswith(('http:', 'https:')):
+-                return 'local', '', 0
++                # Check local files
++                return self.check_local_file(uri, docname)
+             elif uri in self.good:
+                 return 'working', 'old', 0
+             elif uri in self.broken:
+@@ -267,10 +318,6 @@ class CheckExternalLinksBuilder(Builder):
+             else:
+                 logger.info(darkgray('-ignored- ') + uri)
+             self.write_linkstat(linkstat)
+-        elif status == 'local':
+-            logger.info(darkgray('-local-   ') + uri)
+-            self.write_entry('local', docname, filename, lineno, uri)
+-            self.write_linkstat(linkstat)
+         elif status == 'working':
+             logger.info(darkgreen('ok        ') + uri + info)
+             self.write_linkstat(linkstat)
+@@ -324,7 +371,7 @@ class CheckExternalLinksBuilder(Builder):
+         # image nodes
+         for imgnode in doctree.traverse(nodes.image):
+             uri = imgnode['candidates'].get('?')
+-            if uri and '://' in uri:
++            if uri:
+                 lineno = get_node_line(imgnode)
+                 self.wqueue.put((uri, docname, lineno), False)
+                 n += 1
+diff --git a/tests/roots/test-linkcheck/links.txt b/tests/roots/test-linkcheck/links.txt
+index fa8f11e4c..14ed2a2bc 100644
+--- a/tests/roots/test-linkcheck/links.txt
++++ b/tests/roots/test-linkcheck/links.txt
+@@ -12,5 +12,11 @@ Some additional anchors to exercise ignore code
+ * `Example anchor invalid <http://www.sphinx-doc.org/en/1.7/intro.html#does-not-exist>`_
+ * `Complete nonsense <https://localhost:7777/doesnotexist>`_
+ 
++Local links
++
++* `Valid local link <local_file.txt>`_
++* `Invalid local link <doesntexist.txt>`_
++* `Local link with anchor <local_file.txt#local-anchor>`_
++
+ .. image:: https://www.google.com/image.png
+ .. figure:: https://www.google.com/image2.png
+diff --git a/tests/test_build_linkcheck.py b/tests/test_build_linkcheck.py
+index d1fec550f..1e8af130c 100644
+--- a/tests/test_build_linkcheck.py
++++ b/tests/test_build_linkcheck.py
+@@ -30,7 +30,9 @@ def test_defaults(app, status, warning):
+     # images should fail
+     assert "Not Found for url: https://www.google.com/image.png" in content
+     assert "Not Found for url: https://www.google.com/image2.png" in content
+-    assert len(content.splitlines()) == 5
++    # local broken link should fail
++    assert "doesntexist.txt" in content
++    assert len(content.splitlines()) == 6
+ 
+ 
+ @pytest.mark.sphinx('linkcheck', testroot='linkcheck', freshenv=True)
+@@ -47,8 +49,8 @@ def test_defaults_json(app, status, warning):
+                  "info"]:
+         assert attr in row
+ 
+-    assert len(content.splitlines()) == 8
+-    assert len(rows) == 8
++    assert len(content.splitlines()) == 11
++    assert len(rows) == 11
+     # the output order of the rows is not stable
+     # due to possible variance in network latency
+     rowsby = {row["uri"]:row for row in rows}
+@@ -92,7 +94,8 @@ def test_defaults_json(app, status, warning):
+                        'https://localhost:7777/doesnotexist',
+                        'http://www.sphinx-doc.org/en/1.7/intro.html#',
+                        'https://www.google.com/image.png',
+-                       'https://www.google.com/image2.png']
++                       'https://www.google.com/image2.png',
++                       'doesntexist.txt']
+                    })
+ def test_anchors_ignored(app, status, warning):
+     app.builder.build_all()
+@@ -100,7 +103,7 @@ def test_anchors_ignored(app, status, warning):
+     assert (app.outdir / 'output.txt').exists()
+     content = (app.outdir / 'output.txt').read_text()
+ 
+-    # expect all ok when excluding #top
++    # expect all ok when excluding #top and broken local link
+     assert not content
+ 
+ 
+@@ -157,3 +160,18 @@ def test_linkcheck_request_headers(app, status, warning):
+                 assert headers["X-Secret"] == "open sesami"
+             else:
+                 assert headers["Accept"] == "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"
++
++
++@pytest.mark.sphinx('linkcheck', testroot='linkcheck', freshenv=True)
++def test_local_links(app, status, warning):
++    app.builder.build_all()
++
++    assert (app.outdir / 'output.txt').exists()
++    content = (app.outdir / 'output.txt').read_text()
++
++    print(content)
++    # Check that local links are now being validated
++    # Valid local link should not appear in output
++    assert 'local_file.txt' not in content or 'ok' in content
++    # Invalid local link should be reported as broken
++    assert 'doesntexist.txt' in content

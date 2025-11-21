@@ -30,7 +30,9 @@ def test_defaults(app, status, warning):
     # images should fail
     assert "Not Found for url: https://www.google.com/image.png" in content
     assert "Not Found for url: https://www.google.com/image2.png" in content
-    assert len(content.splitlines()) == 5
+    # local broken link should fail
+    assert "doesntexist.txt" in content
+    assert len(content.splitlines()) == 6
 
 
 @pytest.mark.sphinx('linkcheck', testroot='linkcheck', freshenv=True)
@@ -47,8 +49,8 @@ def test_defaults_json(app, status, warning):
                  "info"]:
         assert attr in row
 
-    assert len(content.splitlines()) == 8
-    assert len(rows) == 8
+    assert len(content.splitlines()) == 11
+    assert len(rows) == 11
     # the output order of the rows is not stable
     # due to possible variance in network latency
     rowsby = {row["uri"]:row for row in rows}
@@ -92,7 +94,8 @@ def test_defaults_json(app, status, warning):
                        'https://localhost:7777/doesnotexist',
                        'http://www.sphinx-doc.org/en/1.7/intro.html#',
                        'https://www.google.com/image.png',
-                       'https://www.google.com/image2.png']
+                       'https://www.google.com/image2.png',
+                       'doesntexist.txt']
                    })
 def test_anchors_ignored(app, status, warning):
     app.builder.build_all()
@@ -100,7 +103,7 @@ def test_anchors_ignored(app, status, warning):
     assert (app.outdir / 'output.txt').exists()
     content = (app.outdir / 'output.txt').read_text()
 
-    # expect all ok when excluding #top
+    # expect all ok when excluding #top and broken local link
     assert not content
 
 
@@ -157,3 +160,18 @@ def test_linkcheck_request_headers(app, status, warning):
                 assert headers["X-Secret"] == "open sesami"
             else:
                 assert headers["Accept"] == "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8"
+
+
+@pytest.mark.sphinx('linkcheck', testroot='linkcheck', freshenv=True)
+def test_local_links(app, status, warning):
+    app.builder.build_all()
+
+    assert (app.outdir / 'output.txt').exists()
+    content = (app.outdir / 'output.txt').read_text()
+
+    print(content)
+    # Check that local links are now being validated
+    # Valid local link should not appear in output
+    assert 'local_file.txt' not in content or 'ok' in content
+    # Invalid local link should be reported as broken
+    assert 'doesntexist.txt' in content

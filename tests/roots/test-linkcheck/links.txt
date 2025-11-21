@@ -12,5 +12,11 @@ Some additional anchors to exercise ignore code
 * `Example anchor invalid <http://www.sphinx-doc.org/en/1.7/intro.html#does-not-exist>`_
 * `Complete nonsense <https://localhost:7777/doesnotexist>`_
 
+Local links
+
+* `Valid local link <local_file.txt>`_
+* `Invalid local link <doesntexist.txt>`_
+* `Local link with anchor <local_file.txt#local-anchor>`_
+
 .. image:: https://www.google.com/image.png
 .. figure:: https://www.google.com/image2.png

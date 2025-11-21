@@ -1,0 +1,11 @@
+Local File
+===========
+
+This is a local file that can be referenced.
+
+.. _local-anchor:
+
+Local Anchor
+~~~~~~~~~~~~
+
+This is a local anchor.
