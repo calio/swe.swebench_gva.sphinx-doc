@@ -52,7 +52,7 @@ def test_autoattribute_typed_variable(app):
         '',
         '.. py:attribute:: Class.attr2',
         '   :module: target.typed_vars',
-        '   :type: int',
+        '   :type: :class:`int`',
         '',
     ]
 
@@ -65,7 +65,7 @@ def test_autoattribute_typed_variable_in_alias(app):
         '',
         '.. py:attribute:: Alias.attr2',
         '   :module: target.typed_vars',
-        '   :type: int',
+        '   :type: :class:`int`',
         '',
     ]
 
@@ -78,7 +78,7 @@ def test_autoattribute_instance_variable(app):
         '',
         '.. py:attribute:: Class.attr4',
         '   :module: target.typed_vars',
-        '   :type: int',
+        '   :type: :class:`int`',
         '',
         '   attr4',
         '',
@@ -93,7 +93,7 @@ def test_autoattribute_instance_variable_in_alias(app):
         '',
         '.. py:attribute:: Alias.attr4',
         '   :module: target.typed_vars',
-        '   :type: int',
+        '   :type: :class:`int`',
         '',
         '   attr4',
         '',

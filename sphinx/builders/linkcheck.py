@@ -526,9 +526,29 @@ class HyperlinkAvailabilityCheckWorker(Thread):
                     # non supported URI schemes (ex. ftp)
                     return 'unchecked', '', 0
                 else:
+                    # split off anchor
+                    if '#' in uri:
+                        req_file, anchor = uri.split('#', 1)
+                        for rex in self.anchors_ignore:
+                            if rex.match(anchor):
+                                anchor = None
+                                break
+                    else:
+                        req_file = uri
+                        anchor = None
+
                     srcdir = path.dirname(self.env.doc2path(docname))
-                    if path.exists(path.join(srcdir, uri)):
-                        return 'working', '', 0
+                    filepath = path.join(srcdir, req_file)
+                    
+                    if path.exists(filepath):
+                        # File exists, now check anchor if present
+                        if anchor and self.config.linkcheck_anchors:
+                            if check_anchor_in_file(filepath, unquote(anchor)):
+                                return 'working', '', 0
+                            else:
+                                return 'broken', __("Anchor '%s' not found") % anchor, 0
+                        else:
+                            return 'working', '', 0
                     else:
                         self._broken[uri] = ''
                         return 'broken', '', 0
@@ -665,6 +685,22 @@ class HyperlinkCollector(SphinxPostTransform):
                 if uri not in hyperlinks:
                     hyperlinks[uri] = uri_info
 
+
+
+
+def check_anchor_in_file(filepath: str, anchor: str) -> bool:
+    """Checks if an anchor exists in a local file.
+    Returns True if anchor was found, False otherwise.
+    """
+    try:
+        with open(filepath, 'r', encoding='utf-8', errors='ignore') as f:
+            content = f.read()
+        parser = AnchorCheckParser(anchor)
+        parser.feed(content)
+        parser.close()
+        return parser.found
+    except (IOError, OSError):
+        return False
 
 def rewrite_github_anchor(app: Sphinx, uri: str) -> Optional[str]:
     """Rewrite anchor name of the hyperlink to github.com
