@@ -4662,8 +4662,14 @@ class DefinitionParser(BaseParser):
                       integer_literal_re, octal_literal_re]:
             pos = self.pos
             if self.match(regex):
+                # Parse standard suffixes (uUlLfF)
                 while self.current_char in 'uUlLfF':
                     self.pos += 1
+                # Parse user-defined literal suffix (must start with underscore)
+                if self.current_char == '_':
+                    self.pos += 1
+                    while self.current_char.isalnum() or self.current_char == '_':
+                        self.pos += 1
                 return ASTNumberLiteral(self.definition[pos:self.pos])
 
         string = self._parse_string()
