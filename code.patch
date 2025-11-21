@@ -1,0 +1,35 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index d85d79617..c9f90acca 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -1074,7 +1074,7 @@ class ModuleDocumenter(Documenter):
+     def get_object_members(self, want_all: bool) -> Tuple[bool, ObjectMembers]:
+         members = self.get_module_members()
+         if want_all:
+-            if not self.__all__:
++            if self.__all__ is None:
+                 # for implicit module members, check __module__ to avoid
+                 # documenting imported objects
+                 return True, list(members.values())
+diff --git a/tests/test_ext_autodoc_events.py b/tests/test_ext_autodoc_events.py
+index ad6a81129..04d797d3f 100644
+--- a/tests/test_ext_autodoc_events.py
++++ b/tests/test_ext_autodoc_events.py
+@@ -106,3 +106,17 @@ def test_skip_module_member(app):
+         '   Raise AssertionError if ``func(*args, **kwds)`` does not raise *exc*.',
+         '',
+     ]
++
++
++@pytest.mark.sphinx('html', testroot='ext-autodoc')
++def test_empty_all(app):
++    """Test that empty __all__ attribute is respected."""
++    options = {"members": None}
++    actual = do_autodoc(app, 'module', 'target.empty_all', options)
++    # With empty __all__, no members should be documented
++    assert list(actual) == [
++        '',
++        '.. py:module:: target.empty_all',
++        '',
++        '',
++    ]

@@ -106,3 +106,17 @@ def test_skip_module_member(app):
         '   Raise AssertionError if ``func(*args, **kwds)`` does not raise *exc*.',
         '',
     ]
+
+
+@pytest.mark.sphinx('html', testroot='ext-autodoc')
+def test_empty_all(app):
+    """Test that empty __all__ attribute is respected."""
+    options = {"members": None}
+    actual = do_autodoc(app, 'module', 'target.empty_all', options)
+    # With empty __all__, no members should be documented
+    assert list(actual) == [
+        '',
+        '.. py:module:: target.empty_all',
+        '',
+        '',
+    ]
