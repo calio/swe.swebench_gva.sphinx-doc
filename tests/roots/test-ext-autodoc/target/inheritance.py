@@ -10,6 +10,9 @@ class Base(object):
     def inheritedstaticmeth(cls):
         """Inherited static method."""
 
+    #: Inherited attribute
+    inherited_attr = 1
+
 
 class Derived(Base):
     def inheritedmeth(self):

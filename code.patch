@@ -1,0 +1,108 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index ddfd2b365..70206e61a 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -598,11 +598,30 @@ class Documenter:
+             attr_docs = self.analyzer.find_attr_docs()
+             if self.objpath:
+                 key = ('.'.join(self.objpath[:-1]), self.objpath[-1])
++                docstring = None
++                
++                # First check the current class namespace
+                 if key in attr_docs:
++                    docstring = attr_docs[key]
++                else:
++                    # Check base class namespaces for inherited attributes
++                    obj = self.object
++                    if inspect.isclass(obj):
++                        for cls in inspect.getmro(obj)[1:]:  # skip the class itself
++                            try:
++                                if hasattr(cls, '__module__') and hasattr(cls, '__qualname__'):
++                                    base_key = (cls.__module__ + '.' + cls.__qualname__, self.objpath[-1])
++                                    if base_key in attr_docs:
++                                        docstring = attr_docs[base_key]
++                                        break
++                            except (AttributeError, TypeError):
++                                pass
++                
++                if docstring:
+                     no_docstring = True
+                     # make a copy of docstring for attributes to avoid cache
+                     # the change of autodoc-process-docstring event.
+-                    docstrings = [list(attr_docs[key])]
++                    docstrings = [list(docstring)]
+ 
+                     for i, line in enumerate(self.process_doc(docstrings)):
+                         self.add_line(line, sourcename, i)
+@@ -679,6 +698,24 @@ class Documenter:
+ 
+             return False
+ 
++        def is_attr_documented(name: str) -> bool:
++            """Check if an attribute is documented in the current class or any base class."""
++            if (namespace, name) in attr_docs:
++                return True
++            
++            # Check base classes for inherited attributes
++            if inspect.isclass(self.object):
++                for cls in inspect.getmro(self.object)[1:]:  # skip the class itself
++                    try:
++                        if hasattr(cls, '__module__') and hasattr(cls, '__qualname__'):
++                            base_namespace = cls.__module__ + '.' + cls.__qualname__
++                            if (base_namespace, name) in attr_docs:
++                                return True
++                    except (AttributeError, TypeError):
++                        pass
++            
++            return False
++
+         ret = []
+ 
+         # search for members in source code too
+@@ -746,7 +783,7 @@ class Documenter:
+                         keep = has_doc or self.options.undoc_members
+                 else:
+                     keep = False
+-            elif (namespace, membername) in attr_docs:
++            elif is_attr_documented(membername):
+                 if want_all and isprivate:
+                     if self.options.private_members is None:
+                         keep = False
+diff --git a/sphinx/ext/autodoc/importer.py b/sphinx/ext/autodoc/importer.py
+index d6e73d36a..142b7e2d3 100644
+--- a/sphinx/ext/autodoc/importer.py
++++ b/sphinx/ext/autodoc/importer.py
+@@ -314,6 +314,19 @@ def get_class_members(subject: Any, objpath: List[str], attrgetter: Callable,
+             if namespace == ns and name not in members:
+                 members[name] = ClassAttribute(subject, name, INSTANCEATTR,
+                                                '\n'.join(docstring))
++        
++        # also check base class namespaces for inherited attributes
++        for cls in getmro(subject)[1:]:  # skip the class itself
++            try:
++                # Get the module and qualname of the base class
++                if hasattr(cls, '__module__') and hasattr(cls, '__qualname__'):
++                    base_namespace = cls.__module__ + '.' + cls.__qualname__
++                    for (ns, name), docstring in analyzer.attr_docs.items():
++                        if ns == base_namespace and name not in members:
++                            members[name] = ClassAttribute(subject, name, INSTANCEATTR,
++                                                           '\n'.join(docstring))
++            except (AttributeError, TypeError):
++                pass
+ 
+     return members
+ 
+diff --git a/tests/roots/test-ext-autodoc/target/inheritance.py b/tests/roots/test-ext-autodoc/target/inheritance.py
+index ffac84bb6..2c3b666bc 100644
+--- a/tests/roots/test-ext-autodoc/target/inheritance.py
++++ b/tests/roots/test-ext-autodoc/target/inheritance.py
+@@ -10,6 +10,9 @@ class Base(object):
+     def inheritedstaticmeth(cls):
+         """Inherited static method."""
+ 
++    #: Inherited attribute
++    inherited_attr = 1
++
+ 
+ class Derived(Base):
+     def inheritedmeth(self):

@@ -598,11 +598,30 @@ class Documenter:
             attr_docs = self.analyzer.find_attr_docs()
             if self.objpath:
                 key = ('.'.join(self.objpath[:-1]), self.objpath[-1])
+                docstring = None
+                
+                # First check the current class namespace
                 if key in attr_docs:
+                    docstring = attr_docs[key]
+                else:
+                    # Check base class namespaces for inherited attributes
+                    obj = self.object
+                    if inspect.isclass(obj):
+                        for cls in inspect.getmro(obj)[1:]:  # skip the class itself
+                            try:
+                                if hasattr(cls, '__module__') and hasattr(cls, '__qualname__'):
+                                    base_key = (cls.__module__ + '.' + cls.__qualname__, self.objpath[-1])
+                                    if base_key in attr_docs:
+                                        docstring = attr_docs[base_key]
+                                        break
+                            except (AttributeError, TypeError):
+                                pass
+                
+                if docstring:
                     no_docstring = True
                     # make a copy of docstring for attributes to avoid cache
                     # the change of autodoc-process-docstring event.
-                    docstrings = [list(attr_docs[key])]
+                    docstrings = [list(docstring)]
 
                     for i, line in enumerate(self.process_doc(docstrings)):
                         self.add_line(line, sourcename, i)
@@ -679,6 +698,24 @@ class Documenter:
 
             return False
 
+        def is_attr_documented(name: str) -> bool:
+            """Check if an attribute is documented in the current class or any base class."""
+            if (namespace, name) in attr_docs:
+                return True
+            
+            # Check base classes for inherited attributes
+            if inspect.isclass(self.object):
+                for cls in inspect.getmro(self.object)[1:]:  # skip the class itself
+                    try:
+                        if hasattr(cls, '__module__') and hasattr(cls, '__qualname__'):
+                            base_namespace = cls.__module__ + '.' + cls.__qualname__
+                            if (base_namespace, name) in attr_docs:
+                                return True
+                    except (AttributeError, TypeError):
+                        pass
+            
+            return False
+
         ret = []
 
         # search for members in source code too
@@ -746,7 +783,7 @@ class Documenter:
                         keep = has_doc or self.options.undoc_members
                 else:
                     keep = False
-            elif (namespace, membername) in attr_docs:
+            elif is_attr_documented(membername):
                 if want_all and isprivate:
                     if self.options.private_members is None:
                         keep = False

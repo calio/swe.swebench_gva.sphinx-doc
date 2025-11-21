@@ -314,6 +314,19 @@ def get_class_members(subject: Any, objpath: List[str], attrgetter: Callable,
             if namespace == ns and name not in members:
                 members[name] = ClassAttribute(subject, name, INSTANCEATTR,
                                                '\n'.join(docstring))
+        
+        # also check base class namespaces for inherited attributes
+        for cls in getmro(subject)[1:]:  # skip the class itself
+            try:
+                # Get the module and qualname of the base class
+                if hasattr(cls, '__module__') and hasattr(cls, '__qualname__'):
+                    base_namespace = cls.__module__ + '.' + cls.__qualname__
+                    for (ns, name), docstring in analyzer.attr_docs.items():
+                        if ns == base_namespace and name not in members:
+                            members[name] = ClassAttribute(subject, name, INSTANCEATTR,
+                                                           '\n'.join(docstring))
+            except (AttributeError, TypeError):
+                pass
 
     return members
 
