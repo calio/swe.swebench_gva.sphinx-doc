@@ -521,10 +521,16 @@ def signature_from_str(signature: str) -> inspect.Signature:
     params = []
 
     if hasattr(args, "posonlyargs"):
-        for arg in args.posonlyargs:  # type: ignore
+        num_posonly = len(args.posonlyargs)  # type: ignore
+        num_posonly_defaults = len(args.defaults) - len(args.args)
+        for i, arg in enumerate(args.posonlyargs):  # type: ignore
             annotation = ast_unparse(arg.annotation) or Parameter.empty
+            if num_posonly - i <= num_posonly_defaults:
+                default = ast_unparse(args.defaults[i - num_posonly + num_posonly_defaults])
+            else:
+                default = Parameter.empty
             params.append(Parameter(arg.arg, Parameter.POSITIONAL_ONLY,
-                                    annotation=annotation))
+                                    default=default, annotation=annotation))
 
     for i, arg in enumerate(args.args):
         if len(args.args) - i <= len(args.defaults):
