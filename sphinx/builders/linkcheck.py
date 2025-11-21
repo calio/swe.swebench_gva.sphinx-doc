@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlparse
 
 from docutils import nodes
 from docutils.nodes import Node
-from requests.exceptions import HTTPError
+from requests.exceptions import HTTPError, TooManyRedirects
 
 from sphinx.application import Sphinx
 from sphinx.builders import Builder
@@ -71,6 +71,22 @@ def check_anchor(response: requests.requests.Response, anchor: str) -> bool:
             break
     parser.close()
     return parser.found
+
+
+def check_anchor_in_file(filepath: str, anchor: str) -> bool:
+    """Checks if an anchor exists in a local file.
+    Returns True if anchor was found, False otherwise.
+    """
+    try:
+        with open(filepath, 'r', encoding='utf-8', errors='ignore') as f:
+            content = f.read()
+        parser = AnchorCheckParser(anchor)
+        parser.feed(content)
+        parser.close()
+        return parser.found
+    except (IOError, OSError):
+        return False
+
 
 
 class CheckExternalLinksBuilder(Builder):
@@ -172,7 +188,7 @@ class CheckExternalLinksBuilder(Builder):
                                                  config=self.app.config, auth=auth_info,
                                                  **kwargs)
                         response.raise_for_status()
-                    except HTTPError:
+                    except (HTTPError, TooManyRedirects):
                         # retry with GET request if that fails, some servers
                         # don't like HEAD requests.
                         response = requests.get(req_url, stream=True, config=self.app.config,
@@ -211,9 +227,29 @@ class CheckExternalLinksBuilder(Builder):
                     # non supported URI schemes (ex. ftp)
                     return 'unchecked', '', 0
                 else:
+                    # split off anchor
+                    if '#' in uri:
+                        req_file, anchor = uri.split('#', 1)
+                        for rex in self.anchors_ignore:
+                            if rex.match(anchor):
+                                anchor = None
+                                break
+                    else:
+                        req_file = uri
+                        anchor = None
+
                     srcdir = path.dirname(self.env.doc2path(docname))
-                    if path.exists(path.join(srcdir, uri)):
-                        return 'working', '', 0
+                    filepath = path.join(srcdir, req_file)
+                    
+                    if path.exists(filepath):
+                        # File exists, now check anchor if present
+                        if anchor and self.app.config.linkcheck_anchors:
+                            if check_anchor_in_file(filepath, unquote(anchor)):
+                                return 'working', '', 0
+                            else:
+                                return 'broken', __("Anchor '%s' not found") % anchor, 0
+                        else:
+                            return 'working', '', 0
                     else:
                         for rex in self.to_ignore:
                             if rex.match(uri):

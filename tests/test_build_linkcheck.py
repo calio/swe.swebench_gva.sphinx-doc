@@ -274,6 +274,39 @@ def test_follows_redirects_on_GET(app, capsys):
     )
 
 
+def make_infinite_redirect_handler():
+    class InfiniteRedirectHandler(http.server.BaseHTTPRequestHandler):
+        def do_HEAD(self):
+            # HEAD requests get infinite redirects
+            self.send_response(302, "Found")
+            self.send_header("Location", "http://localhost:7777/")
+            self.end_headers()
+
+        def do_GET(self):
+            # GET requests succeed
+            self.send_response(200, "OK")
+            self.end_headers()
+            self.wfile.write(b"ok\n")
+
+        def log_date_time_string(self):
+            """Strip date and time from logged messages for assertions."""
+            return ""
+
+    return InfiniteRedirectHandler
+
+
+@pytest.mark.sphinx('linkcheck', testroot='linkcheck-localserver', freshenv=True)
+def test_too_many_redirects_fallback_to_GET(app, capsys):
+    with http_server(make_infinite_redirect_handler()):
+        app.builder.build_all()
+    stdout, stderr = capsys.readouterr()
+    content = (app.outdir / 'output.txt').read_text()
+    # Should succeed with GET after HEAD fails with TooManyRedirects
+    assert content == (
+        "index.rst:1: [working] http://localhost:7777/\n"
+    )
+
+
 class OKHandler(http.server.BaseHTTPRequestHandler):
     def do_HEAD(self):
         self.send_response(200, "OK")
