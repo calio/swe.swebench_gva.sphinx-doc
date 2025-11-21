@@ -18,7 +18,12 @@ from docutils.parsers.rst import roles
 from docutils.parsers.rst.languages import en as english
 from docutils.statemachine import StringList
 from docutils.utils import Reporter
-from jinja2 import Environment, environmentfilter
+from jinja2 import Environment
+try:
+    from jinja2 import environmentfilter
+except ImportError:
+    # Jinja2 3.0+ removed environmentfilter, use pass_environment instead
+    from jinja2 import pass_environment as environmentfilter
 
 from sphinx.locale import __
 from sphinx.util import docutils, logging
