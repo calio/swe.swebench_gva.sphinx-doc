@@ -70,6 +70,9 @@ def unparse(node: Optional[ast.AST]) -> Optional[str]:
 # a greatly cut-down version of `ast._Unparser`
 class _UnparseVisitor(ast.NodeVisitor):
 
+    def __init__(self) -> None:
+        self._in_subscript = False
+
     def _visit_op(self, node: ast.AST) -> str:
         return OPERATORS[node.__class__]
     for _op in OPERATORS:
@@ -166,14 +169,23 @@ class _UnparseVisitor(ast.NodeVisitor):
         return "{" + ", ".join(self.visit(e) for e in node.elts) + "}"
 
     def visit_Subscript(self, node: ast.Subscript) -> str:
-        return "%s[%s]" % (self.visit(node.value), self.visit(node.slice))
+        old_in_subscript = self._in_subscript
+        self._in_subscript = True
+        try:
+            return "%s[%s]" % (self.visit(node.value), self.visit(node.slice))
+        finally:
+            self._in_subscript = old_in_subscript
 
     def visit_UnaryOp(self, node: ast.UnaryOp) -> str:
         return "%s %s" % (self.visit(node.op), self.visit(node.operand))
 
     def visit_Tuple(self, node: ast.Tuple) -> str:
         if node.elts:
-            return ", ".join(self.visit(e) for e in node.elts)
+            result = ", ".join(self.visit(e) for e in node.elts)
+            # Add parentheses unless we're inside a subscript
+            if not self._in_subscript:
+                result = "(" + result + ")"
+            return result
         else:
             return "()"
 
