@@ -187,6 +187,18 @@ def test_glossary_warning(app, status, warning):
     assert ("case4.rst:3: WARNING: duplicate term description of term-case4, "
             "other instance in case4" in warning.getvalue())
 
+    # case-sensitive terms should not be treated as duplicates
+    warning.truncate(0)
+    warning.seek(0)
+    text = (".. glossary::\n"
+            "\n"
+            "   MySQL\n"
+            "   mysql\n")
+    restructuredtext.parse(app, text, "case5")
+    # Should not have duplicate warning for different cases
+    assert "duplicate term description of mysql" not in warning.getvalue()
+    assert "duplicate term description of MySQL" not in warning.getvalue()
+
 
 def test_glossary_comment(app):
     text = (".. glossary::\n"

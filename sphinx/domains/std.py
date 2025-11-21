@@ -305,7 +305,7 @@ def make_glossary_term(env: "BuildEnvironment", textnodes: Iterable[Node], index
         term['ids'].append(node_id)
 
     std = cast(StandardDomain, env.get_domain('std'))
-    std.note_object('term', termtext.lower(), node_id, location=term)
+    std.note_object('term', termtext, node_id, location=term)
 
     # add an index entry too
     indexnode = addnodes.index()
@@ -931,6 +931,15 @@ class StandardDomain(Domain):
             if (objtype, target) in self.objects:
                 docname, labelid = self.objects[objtype, target]
                 break
+            elif objtype == 'term':
+                # For terms, do case-insensitive lookup
+                ltarget = target.lower()
+                for (obj_type, obj_name), (docname, labelid) in self.objects.items():
+                    if obj_type == 'term' and obj_name.lower() == ltarget:
+                        break
+                else:
+                    continue
+                break
         else:
             docname, labelid = '', ''
         if not docname:
@@ -953,12 +962,20 @@ class StandardDomain(Domain):
         for objtype in self.object_types:
             key = (objtype, target)
             if objtype == 'term':
-                key = (objtype, ltarget)
-            if key in self.objects:
-                docname, labelid = self.objects[key]
-                results.append(('std:' + self.role_for_objtype(objtype),
-                                make_refnode(builder, fromdocname, docname,
-                                             labelid, contnode)))
+                # For terms, we need to do case-insensitive lookup
+                # since terms are stored with their original case
+                for (obj_type, obj_name), (docname, labelid) in self.objects.items():
+                    if obj_type == 'term' and obj_name.lower() == ltarget:
+                        results.append(('std:' + self.role_for_objtype(objtype),
+                                        make_refnode(builder, fromdocname, docname,
+                                                     labelid, contnode)))
+                        break
+            else:
+                if key in self.objects:
+                    docname, labelid = self.objects[key]
+                    results.append(('std:' + self.role_for_objtype(objtype),
+                                    make_refnode(builder, fromdocname, docname,
+                                                 labelid, contnode)))
         return results
 
     def get_objects(self) -> Iterator[Tuple[str, str, str, str, str, int]]:
