@@ -878,6 +878,7 @@ def _recombine_set_tokens(tokens: List[str]) -> List[str]:
 
     def takewhile_set(tokens):
         open_braces = 0
+        open_parens = 0
         previous_token = None
         while True:
             try:
@@ -902,14 +903,20 @@ def _recombine_set_tokens(tokens: List[str]) -> List[str]:
                 yield previous_token
                 previous_token = None
 
-            if token == "{":
-                open_braces += 1
-            elif token == "}":
-                open_braces -= 1
+            # Count braces and parens in the token
+            for char in token:
+                if char == "{":
+                    open_braces += 1
+                elif char == "}":
+                    open_braces -= 1
+                elif char == "(":
+                    open_parens += 1
+                elif char == ")":
+                    open_parens -= 1
 
             yield token
 
-            if open_braces == 0:
+            if open_braces == 0 and open_parens == 0:
                 break
 
     def combine_set(tokens):
@@ -919,8 +926,9 @@ def _recombine_set_tokens(tokens: List[str]) -> List[str]:
             except IndexError:
                 break
 
-            if token == "{":
-                tokens.appendleft("{")
+            # Check if token contains opening brace or paren
+            if "{" in token or "(" in token:
+                tokens.appendleft(token)
                 yield "".join(takewhile_set(tokens))
             else:
                 yield token

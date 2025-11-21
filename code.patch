@@ -1,0 +1,68 @@
+diff --git a/sphinx/ext/napoleon/docstring.py b/sphinx/ext/napoleon/docstring.py
+index d8cb75a5f..042241e5b 100644
+--- a/sphinx/ext/napoleon/docstring.py
++++ b/sphinx/ext/napoleon/docstring.py
+@@ -878,6 +878,7 @@ def _recombine_set_tokens(tokens: List[str]) -> List[str]:
+ 
+     def takewhile_set(tokens):
+         open_braces = 0
++        open_parens = 0
+         previous_token = None
+         while True:
+             try:
+@@ -902,14 +903,20 @@ def _recombine_set_tokens(tokens: List[str]) -> List[str]:
+                 yield previous_token
+                 previous_token = None
+ 
+-            if token == "{":
+-                open_braces += 1
+-            elif token == "}":
+-                open_braces -= 1
++            # Count braces and parens in the token
++            for char in token:
++                if char == "{":
++                    open_braces += 1
++                elif char == "}":
++                    open_braces -= 1
++                elif char == "(":
++                    open_parens += 1
++                elif char == ")":
++                    open_parens -= 1
+ 
+             yield token
+ 
+-            if open_braces == 0:
++            if open_braces == 0 and open_parens == 0:
+                 break
+ 
+     def combine_set(tokens):
+@@ -919,8 +926,9 @@ def _recombine_set_tokens(tokens: List[str]) -> List[str]:
+             except IndexError:
+                 break
+ 
+-            if token == "{":
+-                tokens.appendleft("{")
++            # Check if token contains opening brace or paren
++            if "{" in token or "(" in token:
++                tokens.appendleft(token)
+                 yield "".join(takewhile_set(tokens))
+             else:
+                 yield token
+diff --git a/sphinx/util/typing.py b/sphinx/util/typing.py
+index af6edcae0..4ab381369 100644
+--- a/sphinx/util/typing.py
++++ b/sphinx/util/typing.py
+@@ -33,8 +33,11 @@ else:
+             ref = _ForwardRef(self.arg)
+             return ref._eval_type(globalns, localns)
+ 
+-if sys.version_info > (3, 10):
+-    from types import Union as types_Union
++if sys.version_info >= (3, 10, 1):
++    try:
++        from types import Union as types_Union
++    except ImportError:
++        types_Union = None
+ else:
+     types_Union = None
+ 
