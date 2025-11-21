@@ -88,3 +88,16 @@ class _ClassWithDocumentedInit:
 
         :param x: Some integer
         """
+
+
+def napoleon_google_style(param1: str, param2: int) -> str:
+    """Function with Napoleon Google-style docstring.
+
+    Parameters:
+        param1: First parameter.
+        param2: Second parameter.
+
+    Returns:
+        The returned value.
+    """
+    return f"{param1}_{param2}"
