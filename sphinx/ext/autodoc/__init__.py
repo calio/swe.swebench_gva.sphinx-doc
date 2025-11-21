@@ -2676,9 +2676,14 @@ class PropertyDocumenter(DocstringStripSignatureMixin, ClassLevelDocumenter):  #
         if inspect.isabstractmethod(self.object):
             self.add_line('   :abstractmethod:', sourcename)
 
-        if safe_getattr(self.object, 'fget', None) and self.config.autodoc_typehints != 'none':
+        # Get the property object - for classmethod-wrapped properties, unwrap it
+        prop_obj = self.object
+        if isinstance(self.object, classmethod):
+            prop_obj = self.object.__func__
+
+        if safe_getattr(prop_obj, 'fget', None) and self.config.autodoc_typehints != 'none':
             try:
-                signature = inspect.signature(self.object.fget,
+                signature = inspect.signature(prop_obj.fget,
                                               type_aliases=self.config.autodoc_type_aliases)
                 if signature.return_annotation is not Parameter.empty:
                     objrepr = stringify_typehint(signature.return_annotation)

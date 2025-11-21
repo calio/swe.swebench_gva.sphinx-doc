@@ -17,6 +17,12 @@ class Base():
     def prop(self):
         pass
 
+    @classmethod
+    @property
+    def classprop(cls):
+        """A class property."""
+        return "class property"
+
     partialmeth = partialmethod(meth)
 
     async def coroutinemeth(self):

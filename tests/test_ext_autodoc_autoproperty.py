@@ -9,6 +9,8 @@
     :license: BSD, see LICENSE for details.
 """
 
+import sys
+
 import pytest
 
 from .test_ext_autodoc import do_autodoc
@@ -24,5 +26,20 @@ def test_properties(app):
         '   :type: int',
         '',
         '   docstring',
+        '',
+    ]
+
+
+@pytest.mark.skipif(sys.version_info < (3, 9), reason='classmethod+property is available since py3.9.')
+@pytest.mark.sphinx('html', testroot='ext-autodoc')
+def test_classmethod_property(app):
+    actual = do_autodoc(app, 'property', 'target.properties.Foo.classprop')
+    assert list(actual) == [
+        '',
+        '.. py:property:: Foo.classprop',
+        '   :module: target.properties',
+        '   :type: str',
+        '',
+        '   docstring for class property',
         '',
     ]

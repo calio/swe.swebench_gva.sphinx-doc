@@ -1,0 +1,125 @@
+diff --git a/sphinx/ext/autodoc/__init__.py b/sphinx/ext/autodoc/__init__.py
+index 1cecb1f79..81b7d4552 100644
+--- a/sphinx/ext/autodoc/__init__.py
++++ b/sphinx/ext/autodoc/__init__.py
+@@ -2676,9 +2676,14 @@ class PropertyDocumenter(DocstringStripSignatureMixin, ClassLevelDocumenter):  #
+         if inspect.isabstractmethod(self.object):
+             self.add_line('   :abstractmethod:', sourcename)
+ 
+-        if safe_getattr(self.object, 'fget', None) and self.config.autodoc_typehints != 'none':
++        # Get the property object - for classmethod-wrapped properties, unwrap it
++        prop_obj = self.object
++        if isinstance(self.object, classmethod):
++            prop_obj = self.object.__func__
++
++        if safe_getattr(prop_obj, 'fget', None) and self.config.autodoc_typehints != 'none':
+             try:
+-                signature = inspect.signature(self.object.fget,
++                signature = inspect.signature(prop_obj.fget,
+                                               type_aliases=self.config.autodoc_type_aliases)
+                 if signature.return_annotation is not Parameter.empty:
+                     objrepr = stringify_typehint(signature.return_annotation)
+diff --git a/sphinx/util/inspect.py b/sphinx/util/inspect.py
+index 23dd9e930..3e42e3b03 100644
+--- a/sphinx/util/inspect.py
++++ b/sphinx/util/inspect.py
+@@ -390,7 +390,14 @@ def isproperty(obj: Any) -> bool:
+         if isinstance(obj, cached_property):
+             return True
+ 
+-    return isinstance(obj, property)
++    if isinstance(obj, property):
++        return True
++
++    # Check if it's a classmethod wrapping a property (Python 3.9+)
++    if isinstance(obj, classmethod):
++        return isinstance(obj.__func__, property)
++
++    return False
+ 
+ 
+ def isgenericalias(obj: Any) -> bool:
+diff --git a/tests/roots/test-ext-autodoc/target/methods.py b/tests/roots/test-ext-autodoc/target/methods.py
+index ad5a6a952..7d17acd9c 100644
+--- a/tests/roots/test-ext-autodoc/target/methods.py
++++ b/tests/roots/test-ext-autodoc/target/methods.py
+@@ -17,6 +17,12 @@ class Base():
+     def prop(self):
+         pass
+ 
++    @classmethod
++    @property
++    def classprop(cls):
++        """A class property."""
++        return "class property"
++
+     partialmeth = partialmethod(meth)
+ 
+     async def coroutinemeth(self):
+diff --git a/tests/roots/test-ext-autodoc/target/properties.py b/tests/roots/test-ext-autodoc/target/properties.py
+index 409fc2b5d..045f4af50 100644
+--- a/tests/roots/test-ext-autodoc/target/properties.py
++++ b/tests/roots/test-ext-autodoc/target/properties.py
+@@ -4,3 +4,9 @@ class Foo:
+     @property
+     def prop(self) -> int:
+         """docstring"""
++
++    @classmethod
++    @property
++    def classprop(cls) -> str:
++        """docstring for class property"""
++        return "class property"
+diff --git a/tests/test_ext_autodoc_autoproperty.py b/tests/test_ext_autodoc_autoproperty.py
+index ee25aa8b7..505855380 100644
+--- a/tests/test_ext_autodoc_autoproperty.py
++++ b/tests/test_ext_autodoc_autoproperty.py
+@@ -9,6 +9,8 @@
+     :license: BSD, see LICENSE for details.
+ """
+ 
++import sys
++
+ import pytest
+ 
+ from .test_ext_autodoc import do_autodoc
+@@ -26,3 +28,18 @@ def test_properties(app):
+         '   docstring',
+         '',
+     ]
++
++
++@pytest.mark.skipif(sys.version_info < (3, 9), reason='classmethod+property is available since py3.9.')
++@pytest.mark.sphinx('html', testroot='ext-autodoc')
++def test_classmethod_property(app):
++    actual = do_autodoc(app, 'property', 'target.properties.Foo.classprop')
++    assert list(actual) == [
++        '',
++        '.. py:property:: Foo.classprop',
++        '   :module: target.properties',
++        '   :type: str',
++        '',
++        '   docstring for class property',
++        '',
++    ]
+diff --git a/tests/test_util_inspect.py b/tests/test_util_inspect.py
+index 2f805a87a..e1edc611b 100644
+--- a/tests/test_util_inspect.py
++++ b/tests/test_util_inspect.py
+@@ -654,6 +654,16 @@ def test_isproperty(app):
+     assert inspect.isproperty(Base.meth) is False       # method of class
+     assert inspect.isproperty(Base().meth) is False     # method of instance
+     assert inspect.isproperty(func) is False            # function
++    assert inspect.isproperty(Base.__dict__['classprop']) is True  # classmethod+property
++
++
++@pytest.mark.skipif(sys.version_info < (3, 9), reason='classmethod+property is available since py3.9.')
++@pytest.mark.sphinx(testroot='ext-autodoc')
++def test_isproperty_classmethod(app):
++    from target.methods import Base
++
++    # Test classmethod+property detection
++    assert inspect.isproperty(Base.__dict__['classprop']) is True
+ 
+ 
+ @pytest.mark.skipif(sys.version_info < (3, 7), reason='python 3.7+ is required.')

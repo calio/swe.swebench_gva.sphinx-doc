@@ -654,6 +654,16 @@ def test_isproperty(app):
     assert inspect.isproperty(Base.meth) is False       # method of class
     assert inspect.isproperty(Base().meth) is False     # method of instance
     assert inspect.isproperty(func) is False            # function
+    assert inspect.isproperty(Base.__dict__['classprop']) is True  # classmethod+property
+
+
+@pytest.mark.skipif(sys.version_info < (3, 9), reason='classmethod+property is available since py3.9.')
+@pytest.mark.sphinx(testroot='ext-autodoc')
+def test_isproperty_classmethod(app):
+    from target.methods import Base
+
+    # Test classmethod+property detection
+    assert inspect.isproperty(Base.__dict__['classprop']) is True
 
 
 @pytest.mark.skipif(sys.version_info < (3, 7), reason='python 3.7+ is required.')

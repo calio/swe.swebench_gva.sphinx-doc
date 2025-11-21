@@ -390,7 +390,14 @@ def isproperty(obj: Any) -> bool:
         if isinstance(obj, cached_property):
             return True
 
-    return isinstance(obj, property)
+    if isinstance(obj, property):
+        return True
+
+    # Check if it's a classmethod wrapping a property (Python 3.9+)
+    if isinstance(obj, classmethod):
+        return isinstance(obj.__func__, property)
+
+    return False
 
 
 def isgenericalias(obj: Any) -> bool:
