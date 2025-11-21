@@ -1,0 +1,77 @@
+diff --git a/sphinx/util/inspect.py b/sphinx/util/inspect.py
+index a415a7074..42346eeb6 100644
+--- a/sphinx/util/inspect.py
++++ b/sphinx/util/inspect.py
+@@ -457,6 +457,10 @@ def object_description(object: Any) -> str:
+         else:
+             return "frozenset({%s})" % ", ".join(object_description(x)
+                                                  for x in sorted_values)
++    if isenumattribute(object):
++        # For Enum members, use str() instead of repr() to get a cleaner representation
++        # e.g., "MyEnum.ValueA" instead of "<MyEnum.ValueA: 10>"
++        return str(object)
+     try:
+         s = repr(object)
+     except Exception as exc:
+diff --git a/tests/test_util_inspect.py b/tests/test_util_inspect.py
+index de4ad9236..af6e91849 100644
+--- a/tests/test_util_inspect.py
++++ b/tests/test_util_inspect.py
+@@ -10,6 +10,7 @@
+ 
+ import ast
+ import datetime
++import enum
+ import functools
+ import sys
+ import types
+@@ -66,6 +67,20 @@ def test_signature():
+     assert sig == '(a, b, c=1, d=2, *e, **f)'
+ 
+ 
++def test_signature_with_enum_default():
++    # Test function with Enum default value
++    class MyEnum(enum.Enum):
++        ValueA = 10
++        ValueB = 20
++
++    def func_with_enum(e: MyEnum = MyEnum.ValueA) -> None:
++        pass
++
++    sig = inspect.stringify_signature(inspect.signature(func_with_enum))
++    # The Enum default should be rendered as "MyEnum.ValueA" not "<MyEnum.ValueA: 10>"
++    assert sig == '(e: MyEnum = MyEnum.ValueA) -> None'
++
++
+ def test_signature_partial():
+     def fun(a, b, c=1, d=2):
+         pass
+@@ -516,6 +531,28 @@ def test_dict_customtype():
+     assert "<CustomType(2)>: 2" in description
+ 
+ 
++def test_enum_value():
++    class MyEnum(enum.Enum):
++        ValueA = 10
++        ValueB = 20
++
++    description = inspect.object_description(MyEnum.ValueA)
++    assert description == "MyEnum.ValueA"
++
++    description = inspect.object_description(MyEnum.ValueB)
++    assert description == "MyEnum.ValueB"
++
++
++def test_enum_value_with_string():
++    class Color(enum.Enum):
++        RED = "red"
++        GREEN = "green"
++        BLUE = "blue"
++
++    description = inspect.object_description(Color.RED)
++    assert description == "Color.RED"
++
++
+ def test_getslots():
+     class Foo:
+         pass
